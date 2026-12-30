@@ -46,6 +46,8 @@ function metricValue(record,key){
     p10:record.p10,
     median:record.median,
     p90:record.p90,
+    distributionFirstYear:record.distributionFirstYear,
+    distributionCoverage:record.distributionCoverage,
     cash
   };
   return values[key];
@@ -58,7 +60,9 @@ const comparisonMetrics=[
   {label:'Survival to end age',key:'survive',formatter:value=>`${(value*100).toFixed(1)}%`,better:'high'},
   {label:'10th percentile at end age',key:'p10',formatter:gbp,better:'high'},
   {label:'Median at end age',key:'median',formatter:gbp,better:'high'},
-  {label:'90th percentile at end age',key:'p90',formatter:gbp,better:'high'}
+  {label:'90th percentile at end age',key:'p90',formatter:gbp,better:'high'},
+  {label:'First-year distributions (median)',key:'distributionFirstYear',formatter:v=>Number.isFinite(v)?gbp(v):'—',better:null},
+  {label:'First-year direct funding coverage',key:'distributionCoverage',formatter:v=>Number.isFinite(v)?pct(v):'—',better:null}
 ];
 
 function comparisonExtremes(values,better){
@@ -85,10 +89,10 @@ function strategyPortfolioDetail(record){
   const core=funds.reduce((sum,f)=>sum+Math.max(0,Number(f.value)||0),0);
   const total=core+cash;
   if(!funds.length)return `<p class="strategy-portfolio-note">Portfolio breakdown unavailable for this saved simulation.</p>`;
-  const allocations=[{name:'Starting SIPP cash',value:cash,reserve:false},...funds.map(f=>({name:f.name||'Unnamed fund',value:Math.max(0,Number(f.value)||0),reserve:!!f.defensiveReserve}))];
+  const allocations=[{name:'Starting SIPP cash',value:cash,reserve:false},...funds.map(f=>({name:f.name||'Unnamed fund',value:Math.max(0,Number(f.value)||0),reserve:!!f.defensiveReserve,distribution:f.distributionMode==='cash'?(f.distributionYield||0)+'% payout · '+(f.distributionFrequency||'quarterly'):''}))];
   const rows=allocations.map(f=>{
     const percent=total>0?f.value/total*100:0;
-    return `<tr><td>${escapeSimulationText(f.name)}${f.reserve?' <span class="reserve-marker">Defensive reserve</span>':''}</td><td>${percent.toFixed(1)}%</td><td>${gbp(f.value)}</td></tr>`;
+    return `<tr><td>${escapeSimulationText(f.name)}${f.reserve?' <span class="reserve-marker">Defensive reserve</span>':''}${f.distribution?'<small class="assumption-fund-meta">'+escapeSimulationText(f.distribution)+'</small>':''}</td><td>${percent.toFixed(1)}%</td><td>${gbp(f.value)}</td></tr>`;
   }).join('');
   return `<div class="strategy-portfolio-scroll"><table class="strategy-portfolio-table"><thead><tr><th>Holding</th><th>% SIPP</th><th>Value</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th>Total SIPP</th><th>${total>0?'100.0%':'0.0%'}</th><th>${gbp(total)}</th></tr></tfoot></table></div>`;
 }
@@ -118,7 +122,8 @@ function renderComparison(){
   comparisonBody.innerHTML='';
   comparisonMetrics.forEach(({label,key,formatter,better})=>{
     const values=records.map(record=>metricValue(record,key));
-    const extremes=comparisonExtremes(values,better);
+    if((key==="distributionFirstYear"||key==="distributionCoverage")&&!values.some(Number.isFinite))return;
+    const extremes=better?comparisonExtremes(values,better):{best:new Set(),worst:new Set()};
     const row=document.createElement('tr');
     row.innerHTML=`<td>${label}</td>${values.map((value,index)=>{
       const state=extremes.best.has(index)?' compare-best':extremes.worst.has(index)?' compare-worst':'';
@@ -185,6 +190,7 @@ function loadSimulationRecord(record){
   if(typeof updatePortfolioStatsV21==='function')updatePortfolioStatsV21();
   if(typeof renderDiversificationCheck==='function')renderDiversificationCheck();
 
+  if(window.refreshLiveReview)window.refreshLiveReview();
   loadedSimulationRecordId=record.id;
   renderStrategyLibrary();
   if(typeof scheduleProjectSave==='function')scheduleProjectSave();

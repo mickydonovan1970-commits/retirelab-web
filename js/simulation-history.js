@@ -39,6 +39,7 @@ function buildSimulationSummary(){
   };
   return [
     fundSummary,
+    ...fundDefs.filter(f=>f.distributionMode==="cash").map(f=>f.name+": "+(f.distributionYield||0)+"% payout, "+(f.distributionFrequency||"quarterly")+", "+(f.distributionVariability||0)+"% relative variability"+(f.distributionEndAge!=null?", reinvest from age "+f.distributionEndAge:"")),
     `Objective: ${gbp(inp.objectiveTarget)} at age ${inp.objectiveAge}`,
     `Cash: ${gbp(inp.cashStart)}`,
     `Trigger: ${(+cashTrigger.value||0).toFixed(1)}%`,
@@ -159,6 +160,7 @@ function renderSimulationHistory(){
         </div>
       </div>
       <div class="sim-card-body">
+        ${record.distributionFirstYear!=null?"<p class=\"note\">First-year median distributions: <strong>"+gbp(record.distributionFirstYear)+"</strong> · Direct funding coverage: <strong>"+pct(record.distributionCoverage)+"</strong></p>":""}
         <div class="sim-metrics">
           <div class="sim-metric"><div class="k">Objective met</div><div class="v">${pct(record.objectiveMet)}</div></div>
           <div class="sim-metric"><div class="k">Median vs target</div><div class="v">${gbp(record.objectiveMedian-record.objectiveTarget)}</div></div>
@@ -235,6 +237,8 @@ function snapshotSimulationResult(result){
     median:result.median,
     p90:result.p90,
     medianCash:result.medianCash,
+    distributionFirstYear:result.distributionFirstYear,
+    distributionCoverage:result.distributionCoverage,
     summary:buildSimulationSummary(),
     plan:cloneSimple(serialise()),
     chartPoints

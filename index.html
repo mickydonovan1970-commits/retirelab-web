@@ -4,14 +4,14 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
-<title>RetireLab 7.1.16</title>
-<link href="css/style-1.css?v=7.1.16" rel="stylesheet"/>
-<link href="css/style-2.css?v=7.1.16" rel="stylesheet"/>
-<link href="css/style-3.css?v=7.1.16" rel="stylesheet"/>
-<link href="css/style-4.css?v=7.1.16" rel="stylesheet"/>
-<link href="css/style-5.css?v=7.1.16" rel="stylesheet"/><link href="css/annual-review.css?v=7.1.16" rel="stylesheet"/></head>
+<title>RetireLab 7.2.0</title>
+<link href="css/style-1.css?v=7.2.0" rel="stylesheet"/>
+<link href="css/style-2.css?v=7.2.0" rel="stylesheet"/>
+<link href="css/style-3.css?v=7.2.0" rel="stylesheet"/>
+<link href="css/style-4.css?v=7.2.0" rel="stylesheet"/>
+<link href="css/style-5.css?v=7.2.0" rel="stylesheet"/><link href="css/annual-review.css?v=7.2.0" rel="stylesheet"/></head>
 <body>
-<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.1.16</p></header><nav aria-label="RetireLab sections" class="tabbar">
+<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.2.0</p></header><nav aria-label="RetireLab sections" class="tabbar">
 <button class="tabbtn active" data-tab="dashboard" type="button">Dashboard</button>
 <button class="tabbtn" data-tab="income" type="button">Income</button>
 <button class="tabbtn" data-tab="expenditure" type="button">Expenditure</button>
@@ -286,7 +286,7 @@ The optimised expenditure is out of date because a material plan input has chang
 </div>
 <div class="fields">
 <div><label>Fund name</label><input id="newFundName" placeholder="e.g. Vanguard Global Bond Index" type="text"/></div>
-<div><label>Expected nominal return (%)</label><input id="newFundReturn" step="0.1" type="number" value="7.0"/></div>
+<div><label>Expected nominal total return (%)</label><input id="newFundReturn" step="0.1" type="number" value="7.0"/></div>
 <div><label>Expected volatility (%)</label><input id="newFundVolatility" min="0" step="0.1" type="number" value="15.0"/></div>
 <div><label>Starting value (£)</label><input id="newFundValue" min="0" step="1000" type="number" value="0"/></div>
 </div>
@@ -431,7 +431,11 @@ The optimised expenditure is out of date because a material plan input has chang
 <div class="metric"><div class="label">Median wealth at end age</div><div class="value" id="median">—</div></div>
 <div class="metric"><div class="label">90th percentile wealth at end age</div><div class="value" id="p90">—</div></div>
 <div class="metric"><div class="label">Median cash at end age</div><div class="value" id="medianCash">—</div></div>
+</div><div class="summary hidden" id="distributionResults">
+<div class="metric"><div class="label">Median distributions in first year</div><div class="value" id="distributionYearOne">—</div></div>
+<div class="metric"><div class="label">Median share of first-year funding need paid directly by distributions</div><div class="value" id="distributionCoverage">—</div></div>
 </div>
+
 <h3>Total wealth through time</h3><div class="chart-toolbar"><button class="ghost small" id="expandMainChart" type="button">Expand chart</button></div><canvas height="360" id="chart" width="1100"></canvas>
 <p class="note">Total wealth is CORE plus cash. The success test remains: do not run out before the final large expenditure has finished.</p>
 </section>
@@ -442,6 +446,34 @@ The optimised expenditure is out of date because a material plan input has chang
 </div>
 </section>
 </div><div class="tabpanel" data-panel="annual-review">
+<section class="card full live-review-card">
+<details id="liveReviewDetails">
+<summary><strong>Already retired? Annual Review</strong><span class="note">Actual holdings &amp; funding instructions</span></summary>
+<div class="live-review-body">
+<p class="note">Use this once a year, before funding that year's spending. Inputs initially show the planned balances for practice; replace them with actual account values before confirming. Practice mode does not change your plan or save an annual record. Your original dashboard, strategy and simulations stay intact.</p>
+<div class="live-review-policy" id="livePolicySummary"></div>
+<div class="fields live-review-fields">
+<div><label for="liveAge">Review age</label><input id="liveAge" type="number" step="1" min="18" max="120"/></div>
+<div><label for="liveCash">Actual Bridge Cash</label><input id="liveCash" type="number" min="0" step=".01"/></div>
+<div><label for="livePrevCore">Previous year's CORE after funding</label><input id="livePrevCore" type="number" min="0" step=".01"/><small class="note">0 = first review / no comparable history.</small></div>
+<div><label for="liveDistributions">Prior year's distributions paid out of CORE</label><input id="liveDistributions" type="number" min="0" step=".01" value="0"/><small class="note">Already included in current cash or spent; used only to measure CORE return. Adjust the previous CORE figure for other external transfers.</small></div>
+</div>
+<h3>Current fund holdings</h3>
+<div class="table-wrap"><table id="liveHoldings"><thead><tr><th>Fund</th><th>Actual value before funding</th><th>Target CORE allocation</th></tr></thead><tbody></tbody></table></div>
+<h3>Confirm this year's expenditure and income</h3>
+<div class="fields live-review-fields">
+<div><label for="liveSpend">Annual living expenses</label><input id="liveSpend" type="number" min="0" step=".01"/></div>
+<div><label for="liveLarge">Planned major expenditure</label><input id="liveLarge" type="number" min="0" step=".01"/></div>
+<div><label for="liveUnexpected">Unexpected expenditure</label><input id="liveUnexpected" type="number" min="0" step=".01" value="0"/></div>
+<div><label for="liveIncome">Guaranteed income for this year</label><input id="liveIncome" type="number" min="0" step=".01"/></div>
+</div>
+<div class="toolbar"><label class="live-practice-toggle"><input id="livePractice" type="checkbox" checked/> Practice mode</label><button class="primary" id="calculateLiveReview" type="button">Calculate Annual Funding Plan</button><button class="ghost small" id="resetLiveReview" type="button">Reset inputs from plan</button></div>
+<div id="liveReviewError" class="note" role="status"></div>
+<section class="live-review-output hidden" id="liveReviewOutput" aria-live="polite"></section>
+<h3>Confirmed annual reviews</h3><div id="liveReviewHistory"></div>
+</div>
+</details>
+</section>
 <section class="roadmap-shell">
 <div class="roadmap-topbar">
 <div>
@@ -510,7 +542,7 @@ The optimised expenditure is out of date because a material plan input has chang
 <div><span>Guaranteed income</span><strong id="arIncome">—</strong></div>
 <div class="roadmap-ledger-total"><span>From portfolio</span><strong id="arWithdrawal">—</strong></div>
 </div>
-<span class="hidden" id="arTotalSpend">—</span>
+<span class="hidden" id="arTotalSpend">—</span><p class="note hidden" id="arDistributionNote"></p>
 <p class="note" id="arPlanExplanation"></p>
 </div>
 </section>
@@ -729,7 +761,7 @@ The optimised expenditure is out of date because a material plan input has chang
 <thead>
 <tr>
 <th>Fund</th>
-<th>Expected nominal return (%)</th>
+<th>Expected nominal total return (%)</th>
 <th>Volatility (%)</th>
 <th>Correlation proxy</th>
 <th>Confidence</th>
@@ -738,6 +770,12 @@ The optimised expenditure is out of date because a material plan input has chang
 <tbody></tbody>
 </table>
 </div>
+</section>
+<section class="card full" id="distributionSettings">
+<h2>Fund distributions</h2>
+<p class="note">Optional. Expected return above is total return, including distributions. Paying out does not add to it: the payment is deducted from the fund and available for spending, with any surplus going into Bridge Cash. Reinvest keeps the existing accumulation model.</p>
+<div class="table-wrap"><table id="distributionFundTable"><thead><tr><th>Fund</th><th>Treatment</th><th>Yield (% p.a.)</th><th>Frequency</th><th>Payout variability (%)</th><th>Stop payouts at age</th></tr></thead><tbody></tbody></table></div>
+<p class="note">Enter your own expected yield (not a guaranteed coupon). Variability is relative to the payout: 25% allows the payout to move with the simulated fund shock; 0% fixes the yield, not the cash amount. Stop age is optional; thereafter distributions are reinvested. Payouts are gross, before tax. The Monte Carlo uses payments as they arrive; the annual Roadmap collects them into cash for the next review.</p>
 </section>
 <div class="alert"><strong>Investment-return figures are nominal, before inflation.</strong>
     They are still editable proxy assumptions in this beta and have not yet been replaced by the researched fund profiles.</div><section class="card">
@@ -751,10 +789,10 @@ The optimised expenditure is out of date because a material plan input has chang
 <p class="note">
 This version uses a correlated-normal Monte Carlo model with editable assumptions. The cash rule is applied mechanically.
 It does not model tax, trading costs, fund fees separately, intra-year tax timing, changing correlations, or behavioural changes.
-The annual CORE return used by the rule is the investment return before withdrawals.
+The CORE trigger uses completed market returns including distributions, excluding withdrawals. The Monte Carlo models monthly cash flows; the Roadmap and Annual Review model year-start funding.
 </p>
 </section></div></div></main>
-<script src="js/engine-and-ui.js?v=7.1.16"></script><script src="js/fund-library.js?v=7.1.16-jupiter-library"></script><script src="js/accumulation.js?v=7.1.16"></script><script src="js/diversification.js?v=7.1.16"></script>
+<script src="js/engine-and-ui.js?v=7.2.0"></script><script src="js/fund-library.js?v=7.2.0-jupiter-library"></script><script src="js/accumulation.js?v=7.2.0"></script><script src="js/diversification.js?v=7.2.0"></script>
 <div class="drawer-backdrop" id="fundBackdrop"></div>
 <aside aria-hidden="true" class="drawer" id="fundDrawer">
 <button class="close small" id="closeFundDrawer" type="button">Close</button>
@@ -777,14 +815,14 @@ The annual CORE return used by the rule is the investment return before withdraw
 <p class="note" id="drawerSources"></p>
 <div class="alert"><strong>Important:</strong> expected return is a forward-looking planning assumption, not the fund's historical return and not a promise of future performance.</div>
 </aside>
-<script src="js/fund-research.js?v=7.1.16"></script>
-<script src="js/quick-actions.js?v=7.1.16"></script>
-<script src="js/simulation-history.js?v=7.1.16"></script>
-<script src="js/comparison.js?v=7.1.16"></script>
-<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.1.16 · Defensive Reserve Strategy</footer>
-<script src="js/projects-and-storage.js?v=7.1.16"></script>
-<script src="js/dashboard.js?v=7.1.16"></script>
-<script src="js/results-feedback.js?v=7.1.16"></script>
+<script src="js/fund-research.js?v=7.2.0"></script>
+<script src="js/quick-actions.js?v=7.2.0"></script>
+<script src="js/simulation-history.js?v=7.2.0"></script>
+<script src="js/comparison.js?v=7.2.0"></script>
+<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.2.0 · Distributions &amp; Annual Review</footer>
+<script src="js/projects-and-storage.js?v=7.2.0"></script>
+<script src="js/dashboard.js?v=7.2.0"></script>
+<script src="js/results-feedback.js?v=7.2.0"></script>
 <div aria-hidden="true" class="chart-modal hidden" id="chartModal">
 <div class="chart-modal-panel">
 <div class="chart-modal-header">
@@ -797,6 +835,6 @@ The annual CORE return used by the rule is the investment return before withdraw
 <canvas height="720" id="expandedChart" width="1400"></canvas>
 </div>
 </div>
-<script src="js/interactive-charts.js?v=7.1.16"></script>
-<script src="js/annual-review.js?v=7.1.16"></script><script src="js/workflow-7.js?v=7.1.16"></script><script src="js/expenditure-optimiser.js?v=7.1.16"></script></body>
+<script src="js/interactive-charts.js?v=7.2.0"></script>
+<script src="js/annual-review.js?v=7.2.0"></script><script src="js/live-review.js?v=7.2.0"></script><script src="js/workflow-7.js?v=7.2.0"></script><script src="js/expenditure-optimiser.js?v=7.2.0"></script></body>
 </html>

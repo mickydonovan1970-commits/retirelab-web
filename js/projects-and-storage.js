@@ -103,6 +103,7 @@ function loadProjectById(id,{capturePrevious=false}={}){
     if(simulationHistoryRecords.length>=2)renderComparison();
     refreshProjectSelector();
     openTab(p.lastTab||'dashboard');
+    if(window.refreshLiveReview)window.refreshLiveReview();
     autoSaveStatus.value='Loaded';
   }finally{
     projectLoadInProgress=false;
@@ -134,6 +135,7 @@ function createProject(name,sourceProject=null){
     plan:source?cloneSimple(source.plan):blankProjectPlan(),
     currency:source?(source.currency||'GBP'):(typeof getRetireLabCurrency==='function'?getRetireLabCurrency():'GBP'),
     history:source?cloneSimple(source.history||[]):[],
+    liveReviews:source?cloneSimple(source.liveReviews||[]):[],
     nextSimulationNumber:source?(source.nextSimulationNumber||1):1,
     lastTab:'dashboard',
     createdAt:new Date().toISOString(),

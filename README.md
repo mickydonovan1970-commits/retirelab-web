@@ -1,3 +1,19 @@
+# RetireLab 7.2.0
+
+Retirement Decision Laboratory — distribution-aware planning and annual reviews.
+
+## Deploy
+Unzip this package and copy its **contents** into the existing retirelab-web repository, replacing matching files. Keep index.html in the root and preserve the css/ and js/ folders. Commit and push with GitHub Desktop. Refresh the deployed site after GitHub Pages finishes.
+
+Existing local projects and simulation histories use the same storage key. Export important projects before upgrading. Confirmed annual reviews are stored with the project, not sent to a service.
+
+## What is new
+- Assumptions → Fund distributions: optional user-entered yield, payment frequency, payout variability, reinvest/cash treatment, and stop age. Total return includes the payout.
+- Roadmap → Already retired? Annual Review: enter actual holdings, prior CORE reference, actual distributions, planned and unexpected expenses, and income. Calculate fund-level sales, refill and remaining invested assets, and a newly anchored illustrative annual median roadmap. Practice mode is selected by default. Confirmed reviews stay with the project and are included in export/import and duplication.
+- The Monte Carlo now uses completed, time-weighted market returns to evaluate strategy triggers, including payouts and excluding withdrawals. Existing saved results are historical; rerun them before comparing against new results.
+
+See RELEASE_NOTES.md for limitations and validation.
+
 7.1.16 — Strategy Comparison now shows full fund allocations, cash, reserve flags, totals, expandable full assumptions, and allocation-difference count. CORE allocation table keeps Remove buttons visible with horizontal scrolling on narrow screens.
 
 7.1.16: Fund Library cache-busting and console diagnostics for Jupiter/Absolute Return visibility. No simulation changes.

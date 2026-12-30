@@ -5,6 +5,21 @@ const fundDefs=[
 {id:'fund-bny-global-income',libraryId:'bny-global-income',name:'BNY Mellon Global Income',value:40500,ret:7.3,vol:14.5,corr:0.86,defaultRet:7.3,defaultVol:14.5,defaultCorr:0.86,category:'Income',profile:'bny'},
 {id:'fund-lg-global-100',libraryId:'lg-global-100',name:'L&G Global 100 Index Trust',value:40500,ret:7.5,vol:16.5,corr:0.86,defaultRet:7.5,defaultVol:16.5,defaultCorr:0.86,category:'Global Equity',profile:'lg'}
 ];
+// Distribution yield is part of total return, never an extra investment return.
+function distributionSettings(f){
+ const payments={monthly:12,quarterly:4,annual:1};
+ const frequency=payments[f.distributionFrequency]?f.distributionFrequency:'quarterly';
+ return {enabled:f.distributionMode==='cash',yield:clamp(Number(f.distributionYield)||0,0,100)/100,
+   frequency,payments:payments[frequency],variability:clamp(Number(f.distributionVariability)||0,0,100)/100,
+   endAge:f.distributionEndAge==null||f.distributionEndAge===''?Infinity:Number(f.distributionEndAge)};
+}
+function distributionPayout(settings,openingValue,grossValue,shock,age,month){
+ if(!settings.enabled||settings.yield<=0||age>=settings.endAge||month%(12/settings.payments)!==0)return 0;
+ // Payout uncertainty is a relative variation in yield, using the existing fund shock.
+ // The cap prevents paying out more than the fund is worth.
+ const variability=Math.max(0,1+settings.variability*shock);
+ return Math.min(Math.max(0,grossValue),Math.max(0,openingValue*settings.yield/settings.payments*variability));
+}
 function buildCorrelationMatrix(){
  const n=fundDefs.length;
  return Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>{
@@ -88,6 +103,37 @@ function fundConfidenceLabel(f){
   if(f.libraryId)return 'Library Default';
   return f.profile==='lg'?'Medium–High':'Medium';
 }
+function renderDistributionSettings(){
+ const tbody=document.querySelector('#distributionFundTable tbody');
+ if(!tbody)return;
+ tbody.replaceChildren();
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ fundDefs.forEach((f,i)=>{
+   const d=distributionSettings(f),tr=document.createElement('tr');
+   tr.innerHTML=`<td><strong>${esc(f.name)}</strong></td>
+   <td><select class="distribution-mode" aria-label="Distribution treatment for ${esc(f.name)}"><option value="reinvest">Reinvest / accumulation</option><option value="cash">Pay into Bridge Cash</option></select></td>
+   <td><input class="distribution-yield" aria-label="Annual distribution yield" type="number" min="0" max="100" step=".1" value="${d.yield*100}"></td>
+   <td><select class="distribution-frequency" aria-label="Payment frequency"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annually</option></select></td>
+   <td><input class="distribution-variability" aria-label="Relative payout variability percentage" type="number" min="0" max="100" step="1" value="${d.variability*100}"></td>
+   <td><input class="distribution-end" aria-label="Stop cash distributions at age" type="number" min="0" max="120" step="1" placeholder="No end" value="${Number.isFinite(d.endAge)?d.endAge:''}"></td>`;
+   const mode=tr.querySelector('.distribution-mode'),frequency=tr.querySelector('.distribution-frequency');
+   mode.value=d.enabled?'cash':'reinvest';frequency.value=d.frequency;
+   const updateDisabled=()=>tr.querySelectorAll('input,.distribution-frequency').forEach(el=>el.disabled=mode.value!=='cash');
+   updateDisabled();
+   tr.addEventListener('change',()=>{
+     f.distributionMode=mode.value;
+     f.distributionYield=clamp(+tr.querySelector('.distribution-yield').value||0,0,100);
+     f.distributionFrequency=frequency.value;
+     f.distributionVariability=clamp(+tr.querySelector('.distribution-variability').value||0,0,100);
+     const end=tr.querySelector('.distribution-end').value;f.distributionEndAge=end===''?null:clamp(+end,0,120);
+     tr.querySelector('.distribution-yield').value=f.distributionYield;
+     tr.querySelector('.distribution-variability').value=f.distributionVariability;
+     updateDisabled();
+     if(typeof scheduleProjectSave==='function')scheduleProjectSave();
+   });
+   tbody.appendChild(tr);
+ });
+}
 function renderAssumptionsTable(){
   const body=document.querySelector('#assumptionsFundTable tbody');
   if(!body)return;
@@ -122,6 +168,7 @@ function renderAssumptionsTable(){
     renderAssumptionsTable();if(typeof updatePortfolioStatsV21==='function')updatePortfolioStatsV21();if(typeof scheduleProjectSave==='function')scheduleProjectSave();
   });
   if(typeof renderActiveFundResearch==='function')renderActiveFundResearch();
+  if(typeof renderDistributionSettings==='function')renderDistributionSettings();
 }
 function renderActiveFundResearch(){
   const body=document.getElementById('activeFundResearchBody');if(!body)return;
@@ -383,74 +430,37 @@ function withdrawFromCore(funds,amount,method,targetWeights){
 function withdrawFromDefensiveReserve(funds,amount){
  amount=Math.max(0,amount);let taken=0;
  const indexes=fundDefs.map((f,i)=>f.defensiveReserve?i:null).filter(i=>i!==null&&funds[i]>0);
- let remaining=amount;
- while(remaining>0.01&&indexes.some(i=>funds[i]>0.01)){
-   const available=indexes.reduce((sum,i)=>sum+Math.max(0,funds[i]),0);
-   if(available<=0.01)break;
-   indexes.forEach(i=>{
-     if(remaining<=0.01||funds[i]<=0)return;
-     const share=Math.min(funds[i],remaining*Math.max(0,funds[i])/available);
-     funds[i]-=share;taken+=share;
-   });
-   remaining=amount-taken;
- }
+ const available=indexes.reduce((sum,i)=>sum+Math.max(0,funds[i]),0);
+ const requested=Math.min(amount,available);
+ if(available>0)indexes.forEach(i=>{
+   const share=Math.min(funds[i],requested*funds[i]/available);
+   funds[i]-=share;taken+=share;
+ });
  return taken;
 }
 
 function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPaths=true,cashOverride=null){
  const inp=getInputs(),n=fundDefs.length,weights=allocation||fundDefs.map(f=>f.value/targetCoreValue()),sims=simsOverride||inp.sims;
  const L=cholesky(buildCorrelationMatrix());
+ const distributions=fundDefs.map(distributionSettings),trackDistributions=distributions.some(d=>d.enabled&&d.yield>0);
  const months=Math.max(1,Math.round((inp.endAge-inp.currentAge)*12)),sAge=successAge(inp),sMonth=Math.max(0,Math.min(months,Math.round((sAge-inp.currentAge)*12)));
  const rng=mulberry32((inp.seed+seedOffset)>>>0),cash0=(cashOverride===null?inp.cashStart:cashOverride),core0=Math.max(0,inp.sippTotal-cash0);
- let success=0,survive=0,objectiveMet=0,objectiveValues=[],finals=[],finalCash=[],snapshots=collectPaths?Array.from({length:months+1},()=>[]):null,snapEvery=Math.max(1,Math.floor(sims/1000));
+ let firstYearDistributions=[],firstYearCoverage=[],success=0,survive=0,objectiveMet=0,objectiveValues=[],finals=[],finalCash=[],snapshots=collectPaths?Array.from({length:months+1},()=>[]):null,snapEvery=Math.max(1,Math.floor(sims/1000));
  const objectiveMonth=Math.max(0,Math.min(months,Math.round((inp.objectiveAge-inp.currentAge)*12)));
  for(let s=0;s<sims;s++){
   let funds=weights.map(w=>core0*w),cash=cash0,inflIndex=1,aliveSuccess=true,aliveEnd=true,objectiveRecorded=false,cumulativeUnfunded=0;
+  let initialYearPayouts=0,initialYearNeed=0,initialYearCovered=0;
   const incomeStartFactors=inp.incomes.map(()=>null);
   let reviewStartCore=core0,reviewReturnFactor=1,goodYearCoreBudget=0,currentGood=false;
+  const rollingReturnFactors=[],rollingCoreStarts=[];
   if(collectPaths&&s%snapEvery===0)snapshots[0].push(core0+cash);
   if(objectiveMonth===0){const ov=Math.max(0,core0+cash);objectiveValues.push(ov);if(ov>=inp.objectiveTarget)objectiveMet++;objectiveRecorded=true;}
   for(let m=1;m<=months;m++){
    const age=inp.currentAge+m/12;
-   const hasFundVolatility=fundDefs.some(f=>(+f.vol||0)>0);
-   const cz=Array(n).fill(0);
-   if(hasFundVolatility){
-    const z=Array.from({length:n},()=>randn(rng));
-    for(let i=0;i<n;i++)for(let k=0;k<=i;k++)cz[i]+=L[i][k]*z[k];
-   }
-   for(let i=0;i<n;i++){
-    const mu=fundDefs[i].ret/100,vol=Math.max(0,fundDefs[i].vol/100);
-    const shock=vol>0?vol/Math.sqrt(12)*cz[i]:0;
-    const lr=(mu-.5*vol*vol)/12+shock,r=Math.exp(lr)-1;
-    funds[i]*=1+r;
-   }
-   const coreAfterReturn=funds.reduce((a,b)=>a+b,0);
-   if(reviewStartCore>0)reviewReturnFactor=coreAfterReturn/reviewStartCore;
-   cash*=Math.pow(1+inp.cashRate,1/12);
-
-   const annInfl=inp.inflVol>0?clamp(inp.inflMean+inp.inflVol*randn(rng),-.02,.15):clamp(inp.inflMean,-.02,.15);inflIndex*=Math.pow(1+annInfl,1/12);
-   let need=(inp.spending/12)*(inp.spendingIndex==='inflation'?inflIndex:1),inc=0;
-   inp.incomes.forEach(x=>{if(age>=x.start&&age<=x.end){
-      const yrs=Math.max(0,age-x.start);
-      const ix=inp.incomes.indexOf(x);
-      if(incomeStartFactors[ix]===null)incomeStartFactors[ix]=inflIndex;
-      const startingAmount=x.basis==='today'?x.amount*incomeStartFactors[ix]:x.amount;
-      inc+=(startingAmount*Math.pow(1+x.index/100,yrs))/12
-   }});
-   let large=0;
-   inp.expenses.forEach(e=>{const startM=Math.round((e.start-inp.currentAge)*12),termM=Math.max(1,Math.round(e.term*12));if(m>=startM&&m<startM+termM){const pay=e.term<=1?(m===startM?e.amount:0):e.amount/termM;large+=pay*(e.indexed?inflIndex:1)}});
-   let shortfall=Math.max(0,need+large-inc);
-   let surplus=Math.max(0,inc-need-large);
-   if(surplus>0&&cumulativeUnfunded>0){
-     const arrearsPaid=Math.min(surplus,cumulativeUnfunded);
-     cumulativeUnfunded-=arrearsPaid;
-     surplus-=arrearsPaid;
-   }
-   cash+=surplus;
-
    const reviewNow=inp.reviewFrequency==='monthly'||m===1||((m-1)%12===0);
    if(reviewNow){
-    const annualReturn=reviewReturnFactor-1;
+    const annualReturn=(inp.reviewFrequency==='monthly'?rollingReturnFactors.reduce((a,b)=>a*b,1):reviewReturnFactor)-1;
+    if(inp.reviewFrequency==='monthly'&&rollingCoreStarts.length)reviewStartCore=rollingCoreStarts[0];
     currentGood=annualReturn>inp.trigger;
     if(currentGood){
       if(inp.goodYearRule==='trigger_amount')goodYearCoreBudget=Math.max(0,inp.trigger*reviewStartCore);
@@ -469,8 +479,59 @@ function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPat
         goodYearCoreBudget-=refilled;
       }
     }else goodYearCoreBudget=0;
-    if(m!==1){reviewStartCore=funds.reduce((a,b)=>a+b,0);reviewReturnFactor=1}
+    reviewStartCore=funds.reduce((a,b)=>a+b,0);reviewReturnFactor=1;
    }
+
+
+   const hasFundVolatility=fundDefs.some(f=>(+f.vol||0)>0);
+   const cz=Array(n).fill(0);
+   if(hasFundVolatility){
+    const z=Array.from({length:n},()=>randn(rng));
+    for(let i=0;i<n;i++)for(let k=0;k<=i;k++)cz[i]+=L[i][k]*z[k];
+   }
+   const coreBeforeMarket=funds.reduce((a,b)=>a+b,0);
+   let paidDistribution=0;
+   for(let i=0;i<n;i++){
+    const mu=fundDefs[i].ret/100,vol=Math.max(0,fundDefs[i].vol/100);
+    const shock=vol>0?vol/Math.sqrt(12)*cz[i]:0;
+    const lr=(mu-.5*vol*vol)/12+shock,r=Math.exp(lr)-1;
+    const opening=funds[i],gross=opening*(1+r);
+    const payout=trackDistributions?distributionPayout(distributions[i],opening,gross,cz[i],age-1e-7,m):0;
+    funds[i]=gross-payout;paidDistribution+=payout;
+   }
+   const coreAfterReturn=funds.reduce((a,b)=>a+b,0);
+   // Chain market returns independent of sales and cash distributions. A payout
+   // is investment return, not a loss of market value for the trigger.
+   const monthReturnFactor=coreBeforeMarket>0?(coreAfterReturn+paidDistribution)/coreBeforeMarket:1;
+   reviewReturnFactor*=monthReturnFactor;
+   if(inp.reviewFrequency==='monthly'){
+     rollingReturnFactors.push(monthReturnFactor);rollingCoreStarts.push(coreBeforeMarket);
+     if(rollingReturnFactors.length>12){rollingReturnFactors.shift();rollingCoreStarts.shift();}
+   }
+   cash*=Math.pow(1+inp.cashRate,1/12);
+
+   const annInfl=inp.inflVol>0?clamp(inp.inflMean+inp.inflVol*randn(rng),-.02,.15):clamp(inp.inflMean,-.02,.15);inflIndex*=Math.pow(1+annInfl,1/12);
+   let need=(inp.spending/12)*(inp.spendingIndex==='inflation'?inflIndex:1),inc=0;
+   inp.incomes.forEach(x=>{if(age>=x.start&&age<=x.end){
+      const yrs=Math.max(0,age-x.start);
+      const ix=inp.incomes.indexOf(x);
+      if(incomeStartFactors[ix]===null)incomeStartFactors[ix]=inflIndex;
+      const startingAmount=x.basis==='today'?x.amount*incomeStartFactors[ix]:x.amount;
+      inc+=(startingAmount*Math.pow(1+x.index/100,yrs))/12
+   }});
+   let large=0;
+   inp.expenses.forEach(e=>{const startM=Math.round((e.start-inp.currentAge)*12),termM=Math.max(1,Math.round(e.term*12));if(m>=startM&&m<startM+termM){const pay=e.term<=1?(m===startM?e.amount:0):e.amount/termM;large+=pay*(e.indexed?inflIndex:1)}});
+   const grossNeed=Math.max(0,need+large-inc);
+   if(m<=12&&trackDistributions){initialYearPayouts+=paidDistribution;initialYearNeed+=grossNeed;initialYearCovered+=Math.min(grossNeed,paidDistribution);}
+   let shortfall=Math.max(0,need+large-inc-paidDistribution);
+   let surplus=Math.max(0,inc+paidDistribution-need-large);
+   if(surplus>0&&cumulativeUnfunded>0){
+     const arrearsPaid=Math.min(surplus,cumulativeUnfunded);
+     cumulativeUnfunded-=arrearsPaid;
+     surplus-=arrearsPaid;
+   }
+   cash+=surplus;
+
 
    const coreTotal=funds.reduce((a,b)=>a+b,0);
    if(shortfall>0){
@@ -498,6 +559,7 @@ function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPat
    if(shortfall>0.01||total<=0){if(m<=sMonth)aliveSuccess=false;aliveEnd=false}
    if(collectPaths&&s%snapEvery===0)snapshots[m].push(planBalance);
   }
+  if(trackDistributions){firstYearDistributions.push(initialYearPayouts);firstYearCoverage.push(initialYearNeed>0?initialYearCovered/initialYearNeed:0);}
   const final=funds.reduce((a,b)=>a+b,0)+cash;
   const finalPlanBalance=final-cumulativeUnfunded;
   if(aliveSuccess)success++;if(aliveEnd)survive++;finals.push(finalPlanBalance);finalCash.push(Math.max(0,cash));
@@ -507,7 +569,7 @@ function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPat
  objectiveP10:quantile(objectiveValues,.1),objectiveP90:quantile(objectiveValues,.9),
  objectiveTarget:inp.objectiveTarget,objectiveAge:inp.objectiveAge,
  p10:quantile(finals,.1),median:quantile(finals,.5),p90:quantile(finals,.9),
- medianCash:quantile(finalCash,.5),snapshots,months,currentAge:inp.currentAge,endAge:inp.endAge,weights,objectiveMonth}
+ medianCash:quantile(finalCash,.5),distributionFirstYear:trackDistributions?quantile(firstYearDistributions,.5):null,distributionCoverage:trackDistributions?quantile(firstYearCoverage,.5):null,snapshots,months,currentAge:inp.currentAge,endAge:inp.endAge,weights,objectiveMonth}
 }
 
 function compactGBP(value){
@@ -667,6 +729,13 @@ function setRunFeedbackState(state,message){
  });
 }
 
+function renderDistributionResults(r){
+ const host=document.getElementById('distributionResults');
+ if(!host)return;
+ host.classList.toggle('hidden',r.distributionFirstYear==null);
+ document.getElementById('distributionYearOne').textContent=gbp(r.distributionFirstYear);
+ document.getElementById('distributionCoverage').textContent=r.distributionCoverage==null?'—':pct(r.distributionCoverage);
+}
 runBtn.onclick=()=>{
  if(totalCore()<=0){alert('Enter a CORE portfolio value first.');return}
  if(!allocationIsValid()){alert(`Fund allocations currently total ${allocationSum().toFixed(2)}%. Please make them add to 100% before running the simulation.`);return}
@@ -684,6 +753,7 @@ runBtn.onclick=()=>{
    median.textContent=gbp(r.median);
    p90.textContent=gbp(r.p90);
    medianCash.textContent=gbp(r.medianCash);
+   renderDistributionResults(r);
    drawChart(r);
    const objectiveChartValues=r.snapshots?.[r.objectiveMonth]||[];
    const sampledObjectiveMedian=objectiveChartValues.length?quantile(objectiveChartValues,.5):r.objectiveMedian;

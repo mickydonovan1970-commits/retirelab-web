@@ -1,3 +1,24 @@
+# Release 7.2.3 — Annual and monthly funding
+
+## Retirement cash flows
+- Annual funding uses the known starting balances and expected payouts, not future realised market returns. It budgets against the largest cumulative spending gap so later receipts cannot pay earlier bills. The forecast incorporates the potential reduction in future payouts from selling fund units at year start.
+- Annual spending transfers leave the invested portfolio immediately. Monthly bills are paid from that spending cash and received income. Unused prefunding carries forward without interest and remains separate from Bridge Cash. If received income is below forecast, exceptional additional investment withdrawals are allowed and shown separately. Existing year-end distribution surplus policy is retained.
+- Monthly review funds monthly needs directly and uses rolling 12-month performance. A supplied previous annual return anchors only the initial review, not an invented monthly return history.
+- Annual living costs and today-basis incomes are valued at the annual review; monthly review updates their inflation basis monthly. Named income begins at its selected age and stops at its end age. One-off expenses and annual financing instalments fall at their commencement-age anniversaries.
+- Both Roadmap modes share the Monte Carlo cash-flow path. Example Lifetime is a complete seeded market path; Median Market is an illustrative central market path, not a percentile-by-percentile wealth projection. Wealth at the end age is measured at that birthday, without an additional year of spending.
+- Expected nominal returns remain total returns. Payouts are deducted from the paying funds, not added to total return. Explicit option-writing returns and asymmetric covered-call market dynamics are not separately simulated.
+
+## Roadmap and live review
+- Monthly funding schedule includes user-defined income names, dividend income, dated one-off expenses, spending-pot usage or monthly CORE and Bridge Cash withdrawals, totals, and shortfalls.
+- Annual sale instructions distinguish the initial funding transfer from projected exceptional top-ups and reserve refills. The remaining investment portfolio excludes spending cash.
+- Live Annual Review uses the same annual forecast and allows actual unused prefunding to be entered. Monthly mode can project from actual balances, but a confirmed monthly transaction ledger is not included.
+
+## Compatibility and tests
+- Existing storage key, project settings, history, sales priorities and fund assumptions retained. Historic results are not recalculated. Rerun strategies for a like-for-like comparison with this release.
+- JavaScript syntax and Node regression checks passed, including seeded repeatability, exact project reloads, priority tiers, quarterly distribution timing, annual prefunding versus monthly sales, zero-volatility growth, forecast shortfalls, capital-expense timing, named income/expenditure rendering, cash-flow conservation and Monte Carlo/Roadmap reconciliation. A real browser was not available in the test environment; check the deployed UI after uploading.
+
+---
+
 # Release 7.2.2 — Distribution-funded spending
 
 ## Funding policy

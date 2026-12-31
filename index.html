@@ -4,14 +4,14 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
-<title>RetireLab 7.2.2</title>
-<link href="css/style-1.css?v=7.2.2" rel="stylesheet"/>
-<link href="css/style-2.css?v=7.2.2" rel="stylesheet"/>
-<link href="css/style-3.css?v=7.2.2" rel="stylesheet"/>
-<link href="css/style-4.css?v=7.2.2" rel="stylesheet"/>
-<link href="css/style-5.css?v=7.2.2" rel="stylesheet"/><link href="css/annual-review.css?v=7.2.2" rel="stylesheet"/></head>
+<title>RetireLab 7.2.3</title>
+<link href="css/style-1.css?v=7.2.3" rel="stylesheet"/>
+<link href="css/style-2.css?v=7.2.3" rel="stylesheet"/>
+<link href="css/style-3.css?v=7.2.3" rel="stylesheet"/>
+<link href="css/style-4.css?v=7.2.3" rel="stylesheet"/>
+<link href="css/style-5.css?v=7.2.3" rel="stylesheet"/><link href="css/annual-review.css?v=7.2.3" rel="stylesheet"/></head>
 <body>
-<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.2.2</p></header><nav aria-label="RetireLab sections" class="tabbar">
+<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.2.3</p></header><nav aria-label="RetireLab sections" class="tabbar">
 <button class="tabbtn active" data-tab="dashboard" type="button">Dashboard</button>
 <button class="tabbtn" data-tab="income" type="button">Income</button>
 <button class="tabbtn" data-tab="expenditure" type="button">Expenditure</button>
@@ -160,7 +160,7 @@
 <div class="table-wrap"><table id="incomeTable"><thead><tr><th>Name</th><th>Annual net income (£)</th><th>Amount basis</th><th>Start age</th><th>End age</th><th>Annual indexation (%)</th><th></th></tr></thead><tbody></tbody></table></div>
 <div class="toolbar"><button class="secondary small" id="addIncome">Add income</button></div>
 <div class="alert" style="margin-top:12px">
-For each later-starting income, choose whether the amount entered is <strong>today's-money value</strong> or the <strong>cash amount expected when it starts</strong>.
+End age is the age at which payments cease. For each later-starting income, choose whether the amount entered is <strong>today's-money value</strong> or the <strong>cash amount expected when it starts</strong>.
 “Amount at commencement” is the default. The app does not inflate that figure before the start date; indexation begins once the income starts.
 </div>
 </section>
@@ -392,7 +392,7 @@ The optimised expenditure is out of date because a material plan input has chang
 <div aria-live="polite" class="strategy-help-popover hidden" id="strategyHelp-strong" role="status"></div></div>
 </div>
 <div class="cash-policy-section"><h3>Fund distribution income</h3><label for="distributionSurplusPolicy">What to do with unused payouts at year end</label><select id="distributionSurplusPolicy"><option value="bridge">Add surplus to Bridge Cash</option><option value="reinvest">Reinvest surplus in the paying funds</option></select><p class="note">Cash payouts fund living expenses and planned expenditures as they arrive, after other income and before Bridge Cash or CORE sales. Unused payouts stay available for the rest of the year. Only the year-end surplus follows this setting. Configure individual funds in Assumptions.</p></div>
-<p class="note">The model reviews this withdrawal policy annually by default.</p>
+<p class="note">Annual reviews transfer the forecast year’s spending cash once; unexpected shortfalls may require top-ups. Monthly reviews use the rolling 12-month CORE return and draw remaining spending needs monthly.</p>
 <div class="sale-priority-panel hidden" id="salePriorityPanel">
 <h3>Fund sale priorities</h3>
 <p class="note">1 sells first; 4 sells last. Funds sharing a tier are sold in proportion to their remaining values. The strong-year order also applies to Bridge Cash refills. Priorities do not change your starting allocation.</p>
@@ -462,6 +462,7 @@ The optimised expenditure is out of date because a material plan input has chang
 <div class="fields live-review-fields">
 <div><label for="liveAge">Review age</label><input id="liveAge" type="number" step="1" min="18" max="120"/></div>
 <div><label for="liveCash">Actual Bridge Cash</label><input id="liveCash" type="number" min="0" step=".01"/></div>
+<div><label for="liveSpendingCash">Unused prior-year spending cash</label><input id="liveSpendingCash" type="number" min="0" step=".01" value="0"/><small class="note">Already withdrawn, available for spending; not part of the SIPP or Bridge Cash.</small></div>
 <div><label for="livePrevCore">Previous year's CORE after funding</label><input id="livePrevCore" type="number" min="0" step=".01"/><small class="note">0 = first review / no comparable history.</small></div>
 <div><label for="liveDistributions">Prior year's distributions paid out of CORE</label><input id="liveDistributions" type="number" min="0" step=".01" value="0"/><small class="note">Already included in current cash or spent; used only to measure CORE return. Adjust the previous CORE figure for other external transfers.</small></div>
 </div>
@@ -547,7 +548,8 @@ The optimised expenditure is out of date because a material plan input has chang
 <div><span>Normal spending</span><strong id="arNormalSpend">—</strong></div>
 <div><span>Planned expenditure</span><strong id="arLargeSpend">—</strong></div>
 <div><span>Guaranteed income</span><strong id="arIncome">—</strong></div>
-<div class="hidden" id="arDistributionFundingRow"><span>Received payouts used for spending</span><strong id="arDistributionFunding">—</strong></div>
+<div class="hidden" id="arDistributionFundingRow"><span id="arDistributionFundingLabel">Received payouts used for spending</span><strong id="arDistributionFunding">—</strong></div>
+<div class="hidden" id="arOpeningSpendingRow"><span>Spending cash carried in</span><strong id="arOpeningSpending">—</strong></div>
 <div class="roadmap-ledger-total"><span id="arWithdrawalLabel">From portfolio</span><strong id="arWithdrawal">—</strong></div>
 </div>
 <span class="hidden" id="arTotalSpend">—</span><p class="note hidden" id="arDistributionNote"></p>
@@ -594,7 +596,7 @@ The optimised expenditure is out of date because a material plan input has chang
 </div>
 <span class="roadmap-action-status" id="arActionStatus">Waiting for roadmap</span>
 </div>
-<details class="hidden" id="arMonthlyFunding"><summary>Monthly funding breakdown</summary><p class="note">Future payouts cannot fund earlier months. “Unused” is received income still available for spending, not Bridge Cash. Refill sales are listed separately.</p><div class="table-wrap"><table><thead><tr><th>Month</th><th>Payout received</th><th>Payout used</th><th>Bridge Cash used</th><th>CORE sold</th><th>Unused payouts</th><th>Unfunded</th></tr></thead><tbody id="arMonthlyFundingRows"></tbody></table></div></details>
+
 <div class="roadmap-action-list" id="arFinancialActions">
 <div class="roadmap-action-row"><span class="roadmap-action-check">—</span><span>Refresh the roadmap to calculate this year's actions.</span></div>
 </div>
@@ -603,13 +605,21 @@ The optimised expenditure is out of date because a material plan input has chang
 </button>
 <div class="roadmap-core-sales-panel hidden" id="arCoreSalesPanel">
 <div class="roadmap-sale-purpose">
-<div><span>For annual spending</span><strong id="arCoreForSpending">—</strong></div>
+<div><span id="arCoreSpendingLabel">For annual spending</span><strong id="arCoreForSpending">—</strong></div>
 <div><span>For Bridge Cash refill</span><strong id="arCoreForRefill">—</strong></div>
+<div class="hidden" id="arCoreExtraRow"><span>Extra sales during year</span><strong id="arCoreExtra">—</strong></div>
 <div class="roadmap-sale-purpose-total"><span>Total CORE sale</span><strong id="arCoreSaleTotalDetail">—</strong></div>
 </div>
 <div class="annual-sales-list" id="arFundSales"></div>
 <p class="note" id="arSalesExplanation"></p>
 </div>
+<details class="hidden" id="arMonthlyFunding"><summary>Monthly spending schedule</summary>
+<div id="arNamedExpenses" class="roadmap-named-expenses hidden"></div>
+<p class="note" id="arMonthlyFundingNote"></p>
+<div class="table-wrap"><table class="roadmap-funding-table"><thead id="arMonthlyFundingHead"></thead><tbody id="arMonthlyFundingRows"></tbody><tfoot id="arMonthlyFundingFoot"></tfoot></table></div>
+<p class="note" id="arSpendingCashNote"></p>
+<details class="hidden" id="arPayoutDetail"><summary>Distribution receipt details</summary><p class="note">Received payments can fund the current or later months, never earlier months. Unused payments are not Bridge Cash until the year-end surplus policy is applied.</p><div class="table-wrap"><table><thead><tr><th>Month</th><th>Received</th><th>Used for spending</th><th>Unused so far</th></tr></thead><tbody id="arPayoutRows"></tbody></table></div></details>
+</details>
 </div>
 </section>
 <div class="roadmap-arrow">↓</div>
@@ -784,7 +794,7 @@ The optimised expenditure is out of date because a material plan input has chang
 <h2>Fund distributions</h2>
 <p class="note">Optional. Expected return above is total return, including distributions. A payout is deducted from the fund and funds expenditure as it arrives. Choose what happens to unused year-end payouts in Strategy. Reinvest keeps the accumulation model.</p>
 <p class="note">Library covered-call payouts are editable planning estimates, not guaranteed dividends. Weekly distributions are grouped into monthly model periods; payouts may exceed total returns and erode capital.</p><div class="table-wrap"><table id="distributionFundTable"><thead><tr><th>Fund</th><th>Treatment</th><th>Yield (% p.a.)</th><th>Frequency</th><th>Payout variability (%)</th><th>Stop payouts at age</th></tr></thead><tbody></tbody></table></div>
-<p class="note">Enter your own expected yield (not a guaranteed coupon). Variability is relative to the payout: 25% allows the payout to move with the simulated fund shock; 0% fixes the yield, not the cash amount. Stop age is optional; thereafter distributions are reinvested. Payouts are gross, before tax. Both Monte Carlo and distribution-funded Roadmaps use payments as they arrive; future payouts are never treated as cash already received.</p>
+<p class="note">Enter your own expected yield (not a guaranteed coupon). Variability is relative to the payout: 25% allows the payout to move with the simulated fund shock; 0% fixes the yield, not the cash amount. Stop age is optional; thereafter distributions are reinvested. Payouts are gross, before tax. Both Monte Carlo and Roadmap use actual modelled receipts as they arrive. Annual prefunding forecasts expected receipts conservatively; actual payout shortfalls may require extra withdrawals.</p>
 </section>
 <div class="alert"><strong>Investment-return figures are nominal, before inflation.</strong>
     They are still editable proxy assumptions in this beta and have not yet been replaced by the researched fund profiles.</div><section class="card">
@@ -798,10 +808,10 @@ The optimised expenditure is out of date because a material plan input has chang
 <p class="note">
 This version uses a correlated-normal Monte Carlo model with editable assumptions. The cash rule is applied mechanically.
 It does not model tax, trading costs, fund fees separately, intra-year tax timing, changing correlations, or behavioural changes.
-The CORE trigger uses completed market returns including distributions, excluding withdrawals. The Monte Carlo models monthly cash flows. Roadmaps with active payouts model monthly funding with annual strategy reviews and smoothly distributed annual returns. Other Roadmaps and live Annual Reviews use year-start funding.
+The CORE trigger uses completed market returns including distributions, excluding withdrawals. Monte Carlo and Roadmap use the selected annual or monthly review frequency. Annual reviews reserve forecast spending cash at the start of the year, allowing for expected receipt dates; monthly reviews fund spending as it arises. Annual expenditure instalments are due at commencement and each anniversary. Income is paid from its start age up to, but not including, the end age. The Roadmap shows the year starting at the displayed age, through the modelled end age.
 </p>
 </section></div></div></main>
-<script src="js/engine-and-ui.js?v=7.2.2"></script><script src="js/fund-library.js?v=7.2.2-jupiter-library"></script><script src="js/accumulation.js?v=7.2.2"></script><script src="js/diversification.js?v=7.2.2"></script>
+<script src="js/engine-and-ui.js?v=7.2.3"></script><script src="js/fund-library.js?v=7.2.3-jupiter-library"></script><script src="js/accumulation.js?v=7.2.3"></script><script src="js/diversification.js?v=7.2.3"></script>
 <div class="drawer-backdrop" id="fundBackdrop"></div>
 <aside aria-hidden="true" class="drawer" id="fundDrawer">
 <button class="close small" id="closeFundDrawer" type="button">Close</button>
@@ -824,14 +834,14 @@ The CORE trigger uses completed market returns including distributions, excludin
 <p class="note" id="drawerSources"></p>
 <div class="alert"><strong>Important:</strong> expected return is a forward-looking planning assumption, not the fund's historical return and not a promise of future performance.</div>
 </aside>
-<script src="js/fund-research.js?v=7.2.2"></script>
-<script src="js/quick-actions.js?v=7.2.2"></script>
-<script src="js/simulation-history.js?v=7.2.2"></script>
-<script src="js/comparison.js?v=7.2.2"></script>
-<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.2.2 · Distribution-funded Spending</footer>
-<script src="js/projects-and-storage.js?v=7.2.2"></script>
-<script src="js/dashboard.js?v=7.2.2"></script>
-<script src="js/results-feedback.js?v=7.2.2"></script>
+<script src="js/fund-research.js?v=7.2.3"></script>
+<script src="js/quick-actions.js?v=7.2.3"></script>
+<script src="js/simulation-history.js?v=7.2.3"></script>
+<script src="js/comparison.js?v=7.2.3"></script>
+<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.2.3 · Annual and Monthly Funding</footer>
+<script src="js/projects-and-storage.js?v=7.2.3"></script>
+<script src="js/dashboard.js?v=7.2.3"></script>
+<script src="js/results-feedback.js?v=7.2.3"></script>
 <div aria-hidden="true" class="chart-modal hidden" id="chartModal">
 <div class="chart-modal-panel">
 <div class="chart-modal-header">
@@ -844,6 +854,6 @@ The CORE trigger uses completed market returns including distributions, excludin
 <canvas height="720" id="expandedChart" width="1400"></canvas>
 </div>
 </div>
-<script src="js/interactive-charts.js?v=7.2.2"></script>
-<script src="js/annual-review.js?v=7.2.2"></script><script src="js/live-review.js?v=7.2.2"></script><script src="js/workflow-7.js?v=7.2.2"></script><script src="js/expenditure-optimiser.js?v=7.2.2"></script></body>
+<script src="js/interactive-charts.js?v=7.2.3"></script>
+<script src="js/annual-review.js?v=7.2.3"></script><script src="js/live-review.js?v=7.2.3"></script><script src="js/workflow-7.js?v=7.2.3"></script><script src="js/expenditure-optimiser.js?v=7.2.3"></script></body>
 </html>

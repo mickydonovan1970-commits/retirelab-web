@@ -538,146 +538,266 @@ function withdrawFromDefensiveReserve(funds,amount){
  return taken;
 }
 
-function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPaths=true,cashOverride=null){
- const inp=getInputs(),n=fundDefs.length,weights=allocation||fundDefs.map(f=>f.value/targetCoreValue()),sims=simsOverride||inp.sims;
- const L=cholesky(buildCorrelationMatrix());
- const weakGroups=inp.weakPriorityEnabled?salePriorityGroups(false):null,strongGroups=inp.strongPriorityEnabled?salePriorityGroups(true):null;
- const distributions=fundDefs.map(distributionSettings),trackDistributions=distributions.some(d=>d.enabled&&d.yield>0);
- const months=Math.max(1,Math.round((inp.endAge-inp.currentAge)*12)),sAge=successAge(inp),sMonth=Math.max(0,Math.min(months,Math.round((sAge-inp.currentAge)*12)));
- const rng=mulberry32((inp.seed+seedOffset)>>>0),cash0=(cashOverride===null?inp.cashStart:cashOverride),core0=Math.max(0,inp.sippTotal-cash0);
- let firstYearDistributions=[],firstYearCoverage=[],success=0,survive=0,objectiveMet=0,objectiveValues=[],finals=[],finalCash=[],snapshots=collectPaths?Array.from({length:months+1},()=>[]):null,snapEvery=Math.max(1,Math.floor(sims/1000));
- const objectiveMonth=Math.max(0,Math.min(months,Math.round((inp.objectiveAge-inp.currentAge)*12)));
- for(let s=0;s<sims;s++){
-  let funds=weights.map(w=>core0*w),cash=cash0,inflIndex=1,aliveSuccess=true,aliveEnd=true,objectiveRecorded=false,cumulativeUnfunded=0;
-  let initialYearPayouts=0,initialYearNeed=0,initialYearCovered=0;
-  const distributionLedger=trackDistributions?createDistributionLedger(n):null;
-  const incomeStartFactors=inp.incomes.map(()=>null);
-  let reviewStartCore=core0,reviewReturnFactor=1,goodYearCoreBudget=0,currentGood=false;
-  const rollingReturnFactors=[],rollingCoreStarts=[];
-  if(collectPaths&&s%snapEvery===0)snapshots[0].push(core0+cash);
-  if(objectiveMonth===0){const ov=Math.max(0,core0+cash);objectiveValues.push(ov);if(ov>=inp.objectiveTarget)objectiveMet++;objectiveRecorded=true;}
-  for(let m=1;m<=months;m++){
-   const age=inp.currentAge+m/12;
-   const reviewNow=inp.reviewFrequency==='monthly'||m===1||((m-1)%12===0);
-   if(reviewNow){
-    const annualReturn=(inp.reviewFrequency==='monthly'?rollingReturnFactors.reduce((a,b)=>a*b,1):reviewReturnFactor)-1;
-    if(inp.reviewFrequency==='monthly'&&rollingCoreStarts.length)reviewStartCore=rollingCoreStarts[0];
-    currentGood=annualReturn>inp.trigger;
-    if(currentGood){
-      if(inp.goodYearRule==='trigger_amount')goodYearCoreBudget=Math.max(0,inp.trigger*reviewStartCore);
-      else if(inp.goodYearRule==='actual_gain')goodYearCoreBudget=Math.max(0,annualReturn*reviewStartCore);
-      else goodYearCoreBudget=Infinity;
-
-      if(inp.cashRefillEnabled){
-        const coreForRefill=funds.reduce((a,b)=>a+b,0);
-        const portfolioForTarget=coreForRefill+cash;
-        const target=bridgeCashTarget(inp,portfolioForTarget);
-        const shortfallToTarget=Math.max(0,target-cash);
-        const cap=bridgeCashRefillCap(inp,coreForRefill);
-        const refillRequest=Math.min(shortfallToTarget,cap,goodYearCoreBudget);
-        const refilled=withdrawForMarketYear(funds,refillRequest,inp,weights,true,strongGroups);
-        cash+=refilled;
-        goodYearCoreBudget-=refilled;
-      }
-    }else goodYearCoreBudget=0;
-    reviewStartCore=funds.reduce((a,b)=>a+b,0);reviewReturnFactor=1;
-   }
-
-
-   const hasFundVolatility=fundDefs.some(f=>(+f.vol||0)>0);
-   const cz=Array(n).fill(0);
-   if(hasFundVolatility){
-    const z=Array.from({length:n},()=>randn(rng));
-    for(let i=0;i<n;i++)for(let k=0;k<=i;k++)cz[i]+=L[i][k]*z[k];
-   }
-   const coreBeforeMarket=funds.reduce((a,b)=>a+b,0);
-   let paidDistribution=0;
-   for(let i=0;i<n;i++){
-    const mu=fundDefs[i].ret/100,vol=Math.max(0,fundDefs[i].vol/100);
-    const shock=vol>0?vol/Math.sqrt(12)*cz[i]:0;
-    const lr=(mu-.5*vol*vol)/12+shock,r=Math.exp(lr)-1;
-    const opening=funds[i],gross=opening*(1+r);
-    const payout=trackDistributions?distributionPayout(distributions[i],opening,gross,cz[i],age-1e-7,m):0;
-    funds[i]=gross-payout;paidDistribution+=payout;
-    if(payout>0)recordDistribution(distributionLedger,i,payout);
-   }
-   const coreAfterReturn=funds.reduce((a,b)=>a+b,0);
-   // Chain market returns independent of sales and cash distributions. A payout
-   // is investment return, not a loss of market value for the trigger.
-   const monthReturnFactor=coreBeforeMarket>0?(coreAfterReturn+paidDistribution)/coreBeforeMarket:1;
-   reviewReturnFactor*=monthReturnFactor;
-   if(inp.reviewFrequency==='monthly'){
-     rollingReturnFactors.push(monthReturnFactor);rollingCoreStarts.push(coreBeforeMarket);
-     if(rollingReturnFactors.length>12){rollingReturnFactors.shift();rollingCoreStarts.shift();}
-   }
-   cash*=Math.pow(1+inp.cashRate,1/12);
-
-   const annInfl=inp.inflVol>0?clamp(inp.inflMean+inp.inflVol*randn(rng),-.02,.15):clamp(inp.inflMean,-.02,.15);inflIndex*=Math.pow(1+annInfl,1/12);
-   let need=(inp.spending/12)*(inp.spendingIndex==='inflation'?inflIndex:1),inc=0;
-   inp.incomes.forEach(x=>{if(age>=x.start&&age<=x.end){
-      const yrs=Math.max(0,age-x.start);
-      const ix=inp.incomes.indexOf(x);
-      if(incomeStartFactors[ix]===null)incomeStartFactors[ix]=inflIndex;
-      const startingAmount=x.basis==='today'?x.amount*incomeStartFactors[ix]:x.amount;
-      inc+=(startingAmount*Math.pow(1+x.index/100,yrs))/12
-   }});
-   let large=0;
-   inp.expenses.forEach(e=>{const startM=Math.round((e.start-inp.currentAge)*12),termM=Math.max(1,Math.round(e.term*12));if(m>=startM&&m<startM+termM){const pay=e.term<=1?(m===startM?e.amount:0):e.amount/termM;large+=pay*(e.indexed?inflIndex:1)}});
-   const grossNeed=Math.max(0,need+large-inc);
-   let shortfall=grossNeed;
-   let surplus=Math.max(0,inc-need-large);
-   if(trackDistributions){
-     const routed=routeDistributionIncome(distributionLedger,grossNeed,surplus,cumulativeUnfunded);
-     shortfall=routed.shortfall;surplus=routed.cashSurplus;cumulativeUnfunded=routed.arrears;
-     if(m<=12){initialYearPayouts+=paidDistribution;initialYearNeed+=grossNeed;initialYearCovered+=routed.used;}
-   }else if(surplus>0&&cumulativeUnfunded>0){
-     const arrearsPaid=Math.min(surplus,cumulativeUnfunded);
-     cumulativeUnfunded-=arrearsPaid;
-     surplus-=arrearsPaid;
-   }
-   cash+=surplus;
-
-
-   const coreTotal=funds.reduce((a,b)=>a+b,0);
-   if(shortfall>0){
-    if(currentGood){
-      const fromCore=Math.min(shortfall,goodYearCoreBudget,coreTotal);
-      const taken=withdrawForMarketYear(funds,fromCore,inp,weights,true,strongGroups);shortfall-=taken;goodYearCoreBudget-=taken;
-      const floor=bridgeCashFloor(inp,funds.reduce((a,b)=>a+b,0)+cash);
-      const availableCash=Math.max(0,cash-floor),fromCash=Math.min(shortfall,availableCash);cash-=fromCash;shortfall-=fromCash;
-      if(shortfall>0){const extra=withdrawForMarketYear(funds,shortfall,inp,weights,true,strongGroups);shortfall-=extra}
-    }else{
-      if(inp.badYearRule==='cash_first'||inp.badYearRule==='cash_defensive'){
-       const fromCash=Math.min(shortfall,Math.max(0,cash));cash-=fromCash;shortfall-=fromCash;
-       if(shortfall>0&&inp.badYearRule==='cash_defensive'&&!inp.weakPriorityEnabled){const defensive=withdrawFromDefensiveReserve(funds,shortfall);shortfall-=defensive}
-       if(shortfall>0){const extra=withdrawForMarketYear(funds,shortfall,inp,weights,false,weakGroups);shortfall-=extra}
-      }else{
-       const fromCore=withdrawForMarketYear(funds,shortfall,inp,weights,false,weakGroups);shortfall-=fromCore;
-       if(shortfall>0){const fromCash=Math.min(shortfall,Math.max(0,cash));cash-=fromCash;shortfall-=fromCash}
-      }
-    }
-   }
-   if(shortfall>0.01)cumulativeUnfunded+=shortfall;
-   if(trackDistributions&&(m%12===0||m===months)){
-     cash+=settleDistributionIncome(distributionLedger,funds,inp.distributionSurplusPolicy).bridge;
-   }
-   const total=funds.reduce((a,b)=>a+b,0)+cash+(distributionLedger?.total||0);
-   const planBalance=total-cumulativeUnfunded;
-   if(!objectiveRecorded&&m>=objectiveMonth){const ov=planBalance;objectiveValues.push(ov);if(ov>=inp.objectiveTarget)objectiveMet++;objectiveRecorded=true;}
-   if(shortfall>0.01||total<=0){if(m<=sMonth)aliveSuccess=false;aliveEnd=false}
-   if(collectPaths&&s%snapEvery===0)snapshots[m].push(planBalance);
+// The same monthly calendar and funding engine drives Monte Carlo and both Roadmap modes.
+// Month 0 begins at the entered age; income ends on reaching its end age.
+// Financed capital expenditures are paid in annual instalments after commencement.
+function retirementMonthBudget(inp,month,inflation,incomeFactors,override=null){
+ const age=inp.currentAge+month/12;
+ let normal=Math.max(0,inp.spending/12)*(inp.spendingIndex==='inflation'?inflation:1);
+ const incomes=inp.incomes.map((x,i)=>{
+  if(age+1e-8<x.start||age>=x.end-1e-8)return 0;
+  if(incomeFactors[i]===null)incomeFactors[i]=inflation;
+  const amount=x.basis==='today'?x.amount*incomeFactors[i]:x.amount;
+  return Math.max(0,amount*Math.pow(1+x.index/100,Math.max(0,age-x.start))/12);
+ });
+ const expenses=inp.expenses.map(e=>{
+  const start=Math.round((e.start-inp.currentAge)*12),term=Math.max(12,Math.round(e.term*12)),elapsed=month-start;
+  return elapsed>=0&&elapsed<term&&elapsed%12===0?Math.max(0,e.amount)*Math.min(12,term-elapsed)/term*(e.indexed?inflation:1):0;
+ });
+ if(override){
+  normal=override.spending/12;
+  if(month<12){
+   // Actual annual review overrides planned totals. A separately named actual-income
+   // column is supplied by the live-review caller rather than inventing a source split.
+   return {normal,incomes:[override.income/12],expenses:month===0?[override.large]:[],cost:normal+(month===0?override.large:0),income:override.income/12};
   }
-  if(trackDistributions){firstYearDistributions.push(initialYearPayouts);firstYearCoverage.push(initialYearNeed>0?initialYearCovered/initialYearNeed:0);}
-  const final=funds.reduce((a,b)=>a+b,0)+cash;
-  const finalPlanBalance=final-cumulativeUnfunded;
-  if(aliveSuccess)success++;if(aliveEnd)survive++;finals.push(finalPlanBalance);finalCash.push(Math.max(0,cash));
  }
- return{success:success/sims,survive:survive/sims,
- objectiveMet:objectiveMet/sims,objectiveMedian:quantile(objectiveValues,.5),
- objectiveP10:quantile(objectiveValues,.1),objectiveP90:quantile(objectiveValues,.9),
- objectiveTarget:inp.objectiveTarget,objectiveAge:inp.objectiveAge,
- p10:quantile(finals,.1),median:quantile(finals,.5),p90:quantile(finals,.9),
- medianCash:quantile(finalCash,.5),distributionFirstYear:trackDistributions?quantile(firstYearDistributions,.5):null,distributionCoverage:trackDistributions?quantile(firstYearCoverage,.5):null,snapshots,months,currentAge:inp.currentAge,endAge:inp.endAge,weights,objectiveMonth}
+ const large=expenses.reduce((a,b)=>a+b,0),income=incomes.reduce((a,b)=>a+b,0);
+ return {normal,incomes,expenses,cost:normal+large,income};
+}
+function retirementSum(xs){return xs.reduce((a,b)=>a+b,0)}
+function retirementReviewBudget(inp,isGood,priorReturn,priorCore){
+ return !isGood?0:inp.goodYearRule==='trigger_amount'?Math.max(0,inp.trigger*priorCore):inp.goodYearRule==='actual_gain'?Math.max(0,priorReturn*priorCore):Infinity;
+}
+function retirementDraw(state,need,inp,weights,isGood,groups,sales=null){
+ let remaining=Math.max(0,need),fromCore=0,fromCash=0;
+ const takeCore=(amount,defensive=false)=>{
+  const before=sales?state.funds.slice():null;
+  const taken=defensive?withdrawFromDefensiveReserve(state.funds,amount):withdrawForMarketYear(state.funds,amount,inp,weights,isGood,groups);
+  if(sales)before.forEach((v,i)=>sales[i]+=v-state.funds[i]);
+  fromCore+=taken;remaining=Math.max(0,remaining-taken);return taken;
+ };
+ const takeCash=floor=>{
+  const taken=Math.min(remaining,Math.max(0,state.cash-floor));
+  state.cash-=taken;fromCash+=taken;remaining=Math.max(0,remaining-taken);
+ };
+ if(remaining>0){
+  if(isGood){
+   state.budget=Math.max(0,state.budget-takeCore(Math.min(remaining,state.budget)));
+   takeCash(bridgeCashFloor(inp,retirementSum(state.funds)+state.cash));
+   if(remaining>0){const extra=takeCore(remaining);state.budget=Math.max(0,state.budget-extra);}
+  }else if(inp.badYearRule==='core_first'){
+   takeCore(remaining);takeCash(0);
+  }else{
+   takeCash(0);
+   if(remaining>0&&inp.badYearRule==='cash_defensive'&&!inp.weakPriorityEnabled)takeCore(remaining,true);
+   if(remaining>0)takeCore(remaining);
+  }
+ }
+ return {fromCore,fromCash,unfunded:remaining,total:fromCore+fromCash};
+}
+function retirementRefill(state,inp,weights,isGood,groups,sales=null){
+ if(!isGood||!inp.cashRefillEnabled)return 0;
+ const core=retirementSum(state.funds);
+ const request=Math.min(Math.max(0,bridgeCashTarget(inp,core+state.cash)-state.cash),bridgeCashRefillCap(inp,core),state.budget);
+ if(request<=0)return 0;
+ const before=sales?state.funds.slice():null;
+ const moved=withdrawForMarketYear(state.funds,request,inp,weights,true,groups);
+ state.cash+=moved;state.budget=Math.max(0,state.budget-moved);
+ if(sales)before.forEach((v,i)=>sales[i]+=v-state.funds[i]);
+ return moved;
+}
+function retirementContext(inp,weights){
+ const n=fundDefs.length,distributions=fundDefs.map(distributionSettings);
+ const ctx={inp,weights,n,distributions,track:distributions.some(d=>d.enabled&&d.yield>0),
+  L:cholesky(buildCorrelationMatrix()),hasVol:fundDefs.some(f=>(+f.vol||0)>0),
+  monthlyMeans:fundDefs.map(f=>((+f.ret||0)/100-.5*Math.pow(Math.max(0,+f.vol||0)/100,2))/12),
+  monthlyVols:fundDefs.map(f=>Math.max(0,+f.vol||0)/100/Math.sqrt(12)),
+  weakGroups:inp.weakPriorityEnabled?salePriorityGroups(false):null,strongGroups:inp.strongPriorityEnabled?salePriorityGroups(true):null,
+  months:Math.max(1,Math.round((inp.endAge-inp.currentAge)*12)),cashGrowth:Math.pow(1+inp.cashRate,1/12),forecastRates:[]};
+ // Project amounts per unit of each paying fund once per retirement year.
+ // Payout estimates are linear in opening holdings, so this avoids repeating
+ // a twelve-month forecast for every Monte Carlo path and optimiser candidate.
+ if(ctx.track&&inp.reviewFrequency!=='monthly'){
+  for(let m=0;m<ctx.months;m+=12){
+   const unit=Array(n).fill(1),rates=[];
+   for(let k=0;k<Math.min(12,ctx.months-m);k++){
+    rates.push(unit.map((v,i)=>{
+     const gross=v*Math.exp(ctx.monthlyMeans[i]),paid=distributionPayout(distributions[i],v,gross,0,inp.currentAge+(m+k)/12,m+k+1);
+     unit[i]=gross-paid;return paid;
+    }));
+   }
+   ctx.forecastRates[m/12]=rates;
+  }
+ }
+ return ctx;
+}
+// Size a single year-start transfer using the known budget, not the realised future
+// market path. Estimate payouts conservatively on holdings after funding the whole
+// gross gap and any strong-year refill; a later sale cannot create forecast income.
+// The peak cumulative monthly deficit ensures a late quarterly/annual payout is
+// never counted as money available for an earlier bill.
+function retirementPrefund(ctx,state,month,count,inflation,incomeFactors,spendingPot,isGood,groups,override=null){
+ const {inp,weights,track}=ctx;
+ const factors=incomeFactors.slice(),needs=[],budgets=[];
+ let gross=0;
+ for(let k=0;k<count;k++){
+  const b=retirementMonthBudget(inp,month+k,inflation,factors,override);budgets.push(b);
+  const need=Math.max(0,b.cost-b.income);needs.push(need);gross+=need;
+ }
+ let paidForecast=0,peak=gross;
+ if(track&&gross>0){
+  const trial={funds:state.funds.slice(),cash:state.cash,budget:state.budget};
+  const full=retirementDraw(trial,Math.max(0,gross-spendingPot),inp,weights,isGood,groups);
+  if(full.unfunded<=.01)retirementRefill(trial,inp,weights,isGood,groups);
+  let cumulative=0;peak=0;
+  const rates=ctx.forecastRates[Math.floor(month/12)];
+  for(let k=0;k<count;k++){
+   const paid=rates[k].reduce((sum,rate,i)=>sum+rate*trial.funds[i],0);
+   paidForecast+=paid;cumulative+=needs[k]-paid;peak=Math.max(peak,cumulative);
+  }
+ }
+ return {requested:Math.max(0,peak-spendingPot),forecastPayout:paidForecast,forecastNeed:gross,forecastOffset:Math.max(0,gross-peak),openingSpendingPot:spendingPot,budgets,incomeFactors:factors};
+}
+function retirementPath(ctx,rng,openingFunds,openingCash,{median=false,trace=false,onMonth=null,priorReturn=0,priorCore=null,initialInflation=1,incomeFactors=null,override=null,openingSpendingPot=0}={}){
+ const {inp,weights,n,track,distributions,L,monthlyMeans,monthlyVols,hasVol,months,cashGrowth,weakGroups,strongGroups}=ctx;
+ const annual=inp.reviewFrequency!=='monthly';
+ const state={funds:openingFunds.slice(),cash:openingCash,budget:0};
+ const ledger=track?createDistributionLedger(n):null;
+ incomeFactors=incomeFactors?incomeFactors.slice():inp.incomes.map(()=>null);
+ let spendingPot=Math.max(0,openingSpendingPot),inflation=initialInflation,yearInflation=inflation,arrears=0;
+ let reviewStartCore=priorCore??retirementSum(state.funds),reviewFactor=1+priorReturn,isGood=false,groups=null;
+ const rollingFactors=[],rollingStarts=[];
+ // An actual annual review has only the previous annual return, not twelve monthly observations.
+ // Use it for the first monthly decision; subsequent rolling history uses simulated months.
+ let firstPayouts=0,firstNeed=0,firstCovered=0,rows=[],row=null,yearBudgets=null;
+ const cashFlow=(need,surplus)=>{
+  if(track)return routeDistributionIncome(ledger,need,surplus,arrears);
+  const arrearsPaid=Math.min(surplus,arrears);
+  return {used:0,shortfall:need,cashSurplus:surplus-arrearsPaid,arrears:arrears-arrearsPaid,arrearsFromDistributions:0};
+ };
+ for(let m=0;m<months;m++){
+  const age=inp.currentAge+m/12,yearStart=m%12===0,yearEnd=m%12===11||m===months-1;
+  if(yearStart){
+   yearInflation=inflation;
+   if(trace){
+    const core=retirementSum(state.funds);
+    row={age,monthly:!annual,staged:track,normal:0,large:0,totalSpend:0,income:0,withdrawal:0,openingCash:state.cash,openingCore:core,openingPortfolio:core+state.cash,openingUnfunded:arrears,
+      openingSpendingPot:spendingPot,fromCash:0,fromCore:0,cashRefill:0,totalCoreSale:0,plannedCash:0,plannedCore:0,topupCash:0,topupCore:0,forecastPayout:0,forecastOffset:0,forecastNeed:0,requested:0,
+      fundedCash:state.cash,fundedCore:core,fundedPortfolio:core+state.cash,coreBeforeReturn:core,
+      cashTarget:0,cashFloor:0,sales:Array(n).fill(0),plannedSales:Array(n).fill(0),topupSales:Array(n).fill(0),unfunded:0,surplus:0,annualGain:0,cashInterest:0,distributions:0,distributionsUsed:0,distributionArrears:0,months:[],returnFactor:1,yearInflation,refillAfter:state.cash,reviewCount:0,strongMonths:0};
+   }
+  }
+  if(annual?yearStart:true){
+   const lastReturn=(annual?reviewFactor:m===0&&priorCore!==null?1+priorReturn:rollingFactors.reduce((a,b)=>a*b,1))-1;
+   const base=annual?reviewStartCore:m===0&&priorCore!==null?priorCore:(rollingStarts[0]??retirementSum(state.funds));
+   isGood=lastReturn>inp.trigger;groups=isGood?strongGroups:weakGroups;
+   state.budget=retirementReviewBudget(inp,isGood,lastReturn,base);
+   if(trace){row.reviewCount++;if(isGood)row.strongMonths++;if(yearStart){row.priorReturn=lastReturn;row.priorGain=Math.max(0,lastReturn*base);row.isGood=isGood;row.cashFloor=bridgeCashFloor(inp,row.openingPortfolio);row.cashTarget=bridgeCashTarget(inp,row.openingPortfolio)}}
+   let refill=0;
+   if(annual){
+    const forecast=retirementPrefund(ctx,state,m,Math.min(12,months-m),yearInflation,incomeFactors,spendingPot,isGood,groups,m<12?override:null);
+    yearBudgets=forecast.budgets;incomeFactors=forecast.incomeFactors;
+    const planned=retirementDraw(state,forecast.requested,inp,weights,isGood,groups,row?.sales||null);
+    spendingPot+=planned.total;
+    if(trace){
+     const snapshot=row.sales.slice();row.plannedCash=planned.fromCash;row.plannedCore=planned.fromCore;
+     row.fromCash+=planned.fromCash;row.fromCore+=planned.fromCore;row.requested=forecast.requested;row.forecastPayout=forecast.forecastPayout;row.forecastOffset=forecast.forecastOffset;row.forecastNeed=forecast.forecastNeed;
+     row.plannedSales=snapshot;
+    }
+    // Annual prefunding has first call on the permitted sales; refill only afterwards.
+    if(trace)row.cashTarget=bridgeCashTarget(inp,retirementSum(state.funds)+state.cash);
+    if(planned.unfunded<=.01)refill=retirementRefill(state,inp,weights,isGood,groups,row?.sales||null);
+    if(trace){row.plannedSales=row.sales.slice();row.refillAfter=state.cash;}
+   }else{
+    refill=retirementRefill(state,inp,weights,isGood,groups,row?.sales||null);
+    if(trace)row.refillAfter=state.cash;
+   }
+   if(trace){row.cashRefill+=refill;if(yearStart&&annual){row.fundedCash=state.cash;row.fundedFunds=state.funds.slice();row.fundedCore=retirementSum(state.funds);row.fundedPortfolio=row.fundedCash+row.fundedCore;row.coreBeforeReturn=row.fundedCore;}else if(yearStart)row.coreBeforeReturn=retirementSum(state.funds);}
+   reviewStartCore=retirementSum(state.funds);reviewFactor=1;
+  }
+  const cz=Array(n).fill(0);
+  if(!median&&hasVol){
+   const z=Array.from({length:n},()=>randn(rng));
+   for(let i=0;i<n;i++)for(let k=0;k<=i;k++)cz[i]+=L[i][k]*z[k];
+  }
+  const before=retirementSum(state.funds);let paid=0,marketGain=0;
+  for(let i=0;i<n;i++){
+   const opening=state.funds[i],gross=opening*Math.exp(monthlyMeans[i]+monthlyVols[i]*cz[i]);
+   const payout=track?distributionPayout(distributions[i],opening,gross,cz[i],age,m+1):0;
+   state.funds[i]=gross-payout;paid+=payout;marketGain+=gross-opening;
+   if(payout>0)recordDistribution(ledger,i,payout);
+  }
+  const factor=before>0?(retirementSum(state.funds)+paid)/before:1;reviewFactor*=factor;
+  if(!annual){rollingFactors.push(factor);rollingStarts.push(before);if(rollingFactors.length>12){rollingFactors.shift();rollingStarts.shift()}}
+  const interest=state.cash*(cashGrowth-1);state.cash+=interest;
+  const annualInflation=clamp(inp.inflMean+(!median&&inp.inflVol>0?inp.inflVol*randn(rng):0),-.02,.15);
+  inflation*=Math.pow(1+annualInflation,1/12);
+  // Annual spending is fixed for the year at the review; monthly mode adjusts
+  // monthly. Today-basis income in annual mode is valued at the year review;
+  // in monthly mode it is valued at commencement.
+  const b=annual?yearBudgets[m%12]:retirementMonthBudget(inp,m,inflation,incomeFactors,m<12?override:null);
+  const grossNeed=Math.max(0,b.cost-b.income),routed=cashFlow(grossNeed,Math.max(0,b.income-b.cost));
+  arrears=routed.arrears;state.cash+=routed.cashSurplus;
+  let need=routed.shortfall,potUsed=0;
+  if(annual){
+   potUsed=Math.min(need,spendingPot);spendingPot-=potUsed;need-=potUsed;
+  }
+  const beforeSales=trace&&annual?row.sales.slice():null;
+  const draw=retirementDraw(state,need,inp,weights,isGood,groups,row?.sales||null);
+  if(draw.unfunded>.01)arrears+=draw.unfunded;
+  if(m<12&&track){firstPayouts+=paid;firstNeed+=grossNeed;firstCovered+=routed.used;}
+  if(trace){
+   const otherUsed=Math.min(b.income,b.cost);
+   row.normal+=b.normal;row.large+=retirementSum(b.expenses);row.totalSpend+=b.cost;row.income+=b.income;
+   row.withdrawal+=draw.total;row.fromCash+=draw.fromCash;row.fromCore+=draw.fromCore;
+   if(annual){row.topupCash+=draw.fromCash;row.topupCore+=draw.fromCore;beforeSales.forEach((v,i)=>row.topupSales[i]+=row.sales[i]-v);}
+   row.unfunded+=draw.unfunded;row.surplus+=routed.cashSurplus;row.annualGain+=marketGain;row.cashInterest+=interest;
+   row.distributions+=paid;row.distributionsUsed+=routed.used;row.distributionArrears+=routed.arrearsFromDistributions;row.returnFactor*=factor;
+   row.months.push({month:m%12+1,normal:b.normal,expenses:b.expenses,incomes:b.incomes.map(x=>b.income>0?x*otherUsed/b.income:0),incomeReceived:b.incomes,cost:b.cost,paid,used:routed.used,potUsed,fromCash:draw.fromCash,fromCore:draw.fromCore,unfunded:draw.unfunded,available:ledger?.total||0,spendingPot,good:isGood,funded:b.cost-draw.unfunded});
+  }
+  if(track&&yearEnd){
+   const settled=settleDistributionIncome(ledger,state.funds,inp.distributionSurplusPolicy);
+   state.cash+=settled.bridge;
+   if(trace){row.distributionBridge=settled.bridge;row.distributionReinvested=settled.reinvested}
+  }
+  // The annual spending cash has already left the investment portfolio; unused
+  // amounts carry into next year's spending budget without interest or reinvestment.
+  const total=retirementSum(state.funds)+state.cash+(ledger?.total||0),planBalance=total-arrears;
+  if(onMonth)onMonth(m+1,planBalance,draw.unfunded,total,spendingPot);
+  if(trace&&yearEnd){
+   row.distributionBridge??=0;row.distributionReinvested??=0;
+   row.closingCash=state.cash;row.closingCore=retirementSum(state.funds);row.closingPortfolio=row.closingCash+row.closingCore;row.cumulativeUnfunded=arrears;row.planBalance=planBalance;
+   row.closingSpendingPot=spendingPot;row.annualReturn=row.returnFactor-1;row.portfolioReturn=row.annualReturn;row.inflationRate=inflation/row.yearInflation-1;
+   row.totalCoreSale=row.fromCore+row.cashRefill;row.withdrawal=row.fromCash+row.fromCore;row.mode=median?'median':'example';
+   rows.push(row);row=null;
+  }
+ }
+ return {final:retirementSum(state.funds)+state.cash-arrears,finalCash:state.cash,spendingPot,rows,funds:state.funds,firstPayouts,firstNeed,firstCovered,arrears};
+}
+function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPaths=true,cashOverride=null){
+ const inp=getInputs(),weights=allocation||fundDefs.map(f=>f.value/targetCoreValue()),sims=simsOverride||inp.sims;
+ const ctx=retirementContext(inp,weights),{months,track}=ctx,sAge=successAge(inp),sMonth=Math.max(0,Math.min(months,Math.round((sAge-inp.currentAge)*12)));
+ const rng=mulberry32((inp.seed+seedOffset)>>>0),cash0=cashOverride===null?inp.cashStart:cashOverride,core0=Math.max(0,inp.sippTotal-cash0),opening=weights.map(w=>core0*w);
+ const objectiveMonth=Math.max(0,Math.min(months,Math.round((inp.objectiveAge-inp.currentAge)*12)));
+ let firstYearDistributions=[],firstYearCoverage=[],success=0,survive=0,objectiveMet=0,objectiveValues=[],finals=[],finalCash=[],snapshots=collectPaths?Array.from({length:months+1},()=>[]):null,snapEvery=Math.max(1,Math.floor(sims/1000));
+ for(let s=0;s<sims;s++){
+  let aliveSuccess=true,aliveEnd=true;
+  const record=collectPaths&&s%snapEvery===0;
+  if(record)snapshots[0].push(core0+cash0);
+  if(objectiveMonth===0){objectiveValues.push(core0+cash0);if(core0+cash0>=inp.objectiveTarget)objectiveMet++}
+  const path=retirementPath(ctx,rng,opening,cash0,{onMonth:(m,balance,unfunded,total,spendingPot)=>{
+   if(m===objectiveMonth){objectiveValues.push(balance);if(balance>=inp.objectiveTarget)objectiveMet++}
+   if(unfunded>.01||(total<=0&&spendingPot<=0)){if(m<=sMonth)aliveSuccess=false;aliveEnd=false}
+   if(record)snapshots[m].push(balance);
+  }});
+  if(track){firstYearDistributions.push(path.firstPayouts);firstYearCoverage.push(path.firstNeed>0?path.firstCovered/path.firstNeed:0)}
+  if(aliveSuccess)success++;if(aliveEnd)survive++;finals.push(path.final);finalCash.push(Math.max(0,path.finalCash));
+ }
+ return {success:success/sims,survive:survive/sims,objectiveMet:objectiveMet/sims,objectiveMedian:quantile(objectiveValues,.5),
+  objectiveP10:quantile(objectiveValues,.1),objectiveP90:quantile(objectiveValues,.9),objectiveTarget:inp.objectiveTarget,objectiveAge:inp.objectiveAge,
+  p10:quantile(finals,.1),median:quantile(finals,.5),p90:quantile(finals,.9),medianCash:quantile(finalCash,.5),
+  distributionFirstYear:track?quantile(firstYearDistributions,.5):null,distributionCoverage:track?quantile(firstYearCoverage,.5):null,snapshots,months,currentAge:inp.currentAge,endAge:inp.endAge,weights,objectiveMonth};
 }
 
 function compactGBP(value){

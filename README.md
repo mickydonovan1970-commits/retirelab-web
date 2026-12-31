@@ -1,4 +1,4 @@
-# RetireLab 7.2.2
+# RetireLab 7.2.3
 
 Retirement Decision Laboratory — distribution-aware planning and annual reviews.
 
@@ -6,6 +6,14 @@ Retirement Decision Laboratory — distribution-aware planning and annual review
 Unzip this package and copy its **contents** into the existing retirelab-web repository, replacing matching files. Keep index.html in the root and preserve the css/ and js/ folders. Commit and push with GitHub Desktop. Refresh the deployed site after GitHub Pages finishes.
 
 Existing local projects and simulation histories use the same storage key. Export important projects before upgrading. Confirmed annual reviews are stored with the project, not sent to a service.
+
+## 7.2.3 — Annual and monthly funding
+- Annual review: forecast income and fund distributions, then transfer the year's required investment-funded spending at the start of the year. The spending pot is outside invested wealth and separate from Bridge Cash; unused spending cash carries into the next year without interest.
+- Monthly review: assess funding and make sales monthly, with a rolling 12-month market return. The Roadmap shows the relevant funding method and named income sources and expenditures, including annual totals and any shortfalls.
+- Forecast fund payouts are not guaranteed. If actual payments fall short of the annual budget, an additional withdrawal can be required. Additional sales use the locked annual review decision.
+- The Monte Carlo, Median Market and Example Lifetime Roadmaps share the retirement cash-flow engine. One-off costs and financed annual instalments fall at the start of the scheduled age year. The model stops at the stated end age.
+- Covered-call funds continue to use total-return assumptions including payouts; no separate option-premium return is added.
+- Saved projects and past results are preserved. Rerun previous strategies before comparing, since funding and expenditure timing can affect results.
 
 ## 7.2.2 — Distribution-funded spending
 - Assumptions → Fund distributions: choose **Fund living expenses first** for each distributing fund. Payouts are part of total return, not additional growth.

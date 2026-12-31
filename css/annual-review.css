@@ -519,3 +519,14 @@
 .roadmap-ledger > div.hidden{display:none}
 #arMonthlyFunding{margin:12px 0}
 #arMonthlyFunding table{min-width:650px}
+
+.roadmap-named-expenses{padding:10px 12px;margin:12px 0;border:1px solid #303944;border-radius:8px;background:#171c22}
+.roadmap-named-expenses h4{margin:0 0 8px}
+.roadmap-funding-table th:first-child,.roadmap-funding-table td:first-child{text-align:left}
+.roadmap-funding-table th:not(:first-child),.roadmap-funding-table td:not(:first-child){text-align:right}
+.roadmap-funding-table tfoot th{border-top:1px solid #596477;color:#dce4f0;font-weight:700}
+.roadmap-funding-table td small{display:block}
+#arMonthlyFunding table{min-width:0}
+#arPayoutDetail{margin-top:10px}
+
+#arCoreExtraRow.hidden{display:none}

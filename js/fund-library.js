@@ -796,9 +796,9 @@ function addLibraryFund(id){
 function retireLabLibraryDiagnostic(){
  const found=FUND_LIBRARY.some(f=>f.id==='jupiter-merian-global-equity-absolute-return');
  const categories=FUND_CATEGORY_ORDER.includes('Absolute Return');
- console.info('[RetireLab Fund Library]',{version:'7.2.2',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
+ console.info('[RetireLab Fund Library]',{version:'7.2.3',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
  const tree=document.getElementById('fundLibraryTree');
- if(tree && found && categories){tree.dataset.libraryVersion='7.2.2';}
+ if(tree && found && categories){tree.dataset.libraryVersion='7.2.3';}
 }
 retireLabLibraryDiagnostic();
 function renderFundLibrary(){

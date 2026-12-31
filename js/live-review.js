@@ -19,8 +19,8 @@
    const weak={cash_first:'Cash → CORE',cash_defensive:'Cash → designated defensive reserve → CORE',core_first:'CORE → cash'};
    const strong={trigger_amount:'Sell up to trigger-sized gain',actual_gain:'Sell up to actual gain',all_core:'CORE first for full shortfall'};
    $('livePolicySummary').textContent='Loaded strategy: '+(inp.weakPriorityEnabled&&inp.badYearRule==='cash_defensive'?'Cash → CORE by priority':weak[inp.badYearRule])+' after a weak year ('+salePolicyText(inp,false)+'); '+strong[inp.goodYearRule]+' after a strong year ('+salePolicyText(inp,true)+'). Trigger '+pctLocal(inp.trigger)+' · Bridge Cash refill '+(inp.cashRefillEnabled?'on':'off')+'. Confirmed reviews retain a snapshot of these rules.';
-   if(fundDefs.some(f=>distributionSettings(f).enabled&&distributionSettings(f).yield>0))$('livePolicySummary').textContent+=' This live tool calculates optional full-year prefunding without assuming future distributions. The planning Roadmap instead projects monthly payout-funded spending.';
-   if(inp.reviewFrequency!=='annual')$('livePolicySummary').textContent+=' Annual Review is a year-start calculation, even when the simulation review frequency is monthly.';
+   if(fundDefs.some(f=>distributionSettings(f).enabled&&distributionSettings(f).yield>0))$('livePolicySummary').textContent+=' The annual funding estimate allows for expected distributions and their receipt dates. Future payouts are uncertain; any extra withdrawals are shown separately.';
+   if(inp.reviewFrequency!=='annual')$('livePolicySummary').textContent+=' Monthly mode: this tool shows a projection from actual balances; only annual funding reviews can be confirmed and recorded.';
  }
  function updateYearFields(){
    const age=Number($('liveAge').value);
@@ -53,10 +53,10 @@
  function reset(){
    invalidate();
    const inp=getInputs(),last=records().slice().sort((a,b)=>b.age-a.age)[0];
-   $('liveAge').value=last?Math.min(Math.floor(inp.endAge),last.age+1):Math.ceil(inp.currentAge);
+   $('liveAge').value=last?Math.min(Math.ceil(inp.endAge)-1,last.age+1):Math.ceil(inp.currentAge);
    $('liveCash').value=inp.cashStart;
    $('livePrevCore').value=last?sum(last.funding.funds):0;
-   $('liveDistributions').value='0';$('liveUnexpected').value='0';$('livePractice').checked=true;
+   $('liveDistributions').value='0';$('liveSpendingCash').value='0';$('liveUnexpected').value='0';$('livePractice').checked=true;
    updateYearFields();
    const core=totalCore(),tbody=$('liveHoldings').querySelector('tbody');tbody.replaceChildren();
    fundDefs.forEach(f=>{
@@ -73,39 +73,46 @@
        throw new Error('The loaded strategy changed. Reset inputs from plan before calculating.');
      }
      const inp=getInputs(),age=amount('liveAge');
-     if(!Number.isInteger(age)||age<Math.ceil(inp.currentAge)||age>Math.floor(inp.endAge))throw new Error('Review age must be a whole age within the retirement plan.');
+     if(!Number.isInteger(age)||age<Math.ceil(inp.currentAge)||age>=inp.endAge)throw new Error('Review age must be a whole age within the retirement plan.');
      if(!allocationIsValid())throw new Error('The target CORE fund allocation must total 100%.');
      const funds=[...$('liveHoldings').querySelectorAll('input')].map(e=>{const v=Number(e.value);if(e.value===''||!Number.isFinite(v)||v<0)throw new Error('Enter a valid value for every holding.');return v});
      const cash=amount('liveCash'),priorCore=amount('livePrevCore'),distributions=amount('liveDistributions');
+     const spendingPot=inp.reviewFrequency==='monthly'?0:amount('liveSpendingCash');
      const spending=amount('liveSpend'),planned=amount('liveLarge'),unexpected=amount('liveUnexpected'),income=amount('liveIncome'),large=planned+unexpected;
      const openingCore=sum(funds),gain=priorCore>0?openingCore+distributions-priorCore:0,priorReturn=priorCore>0?gain/priorCore:0;
      const targetWeights=fundDefs.map(f=>f.value/totalCore());
-     const funding=window.retireLabAnnualFunding(inp,funds,cash,{normal:spending,large,total:spending+large},income,priorReturn,gain,priorCore,targetWeights);
-     const remaining=sum(funding.funds)+funding.cash;
      const holdings=fundDefs.map((f,i)=>({id:f.id,name:f.name,value:funds[i],target:targetWeights[i]}));
-     const anchor={age,funds,cash,priorCore,priorReturn,priorGain:gain,spending,large,income};
-     const projection=window.retireLabRoadmapFromActuals(anchor);
-     draft={age,holdings,cash,priorCore,distributions,priorReturn,spending,planned,unexpected,large,income,funding,remaining,currency:window.getRetireLabCurrency(),strategy:cloneSimple(serialise()),projection};
+     const anchor={age,funds,cash,priorCore,priorReturn,priorGain:gain,spending,large,income,spendingPot};
+     const projection=window.retireLabRoadmapFromActuals(anchor),year=projection[0];
+     if(!year)throw new Error('No retirement months remain at this age.');
+     const monthly=inp.reviewFrequency==='monthly';
+     const funding=monthly?null:{funds:year.fundedFunds,cash:year.fundedCash,fromCash:year.plannedCash,fromCore:year.plannedCore,cashRefill:year.cashRefill,sales:year.plannedSales,unfunded:Math.max(0,year.requested-year.plannedCash-year.plannedCore),isGood:year.isGood};
+     const remaining=monthly?cash+openingCore:sum(funding.funds)+funding.cash;
+     draft={age,holdings,cash,priorCore,distributions,priorReturn,spending,planned,unexpected,large,income,spendingPot,funding,remaining,monthly,required:year.requested,currency:window.getRetireLabCurrency(),strategy:cloneSimple(serialise()),projection};
      $('liveReviewError').textContent='';
      renderOutput();
    }catch(e){invalidate();$('liveReviewError').textContent=e.message;}
  }
  function renderOutput(){
    const d=draft;if(!d)return;
-   const f=d.funding,inp=getInputs(),fundTotal=sum(f.funds),required=Math.max(0,d.spending+d.large-d.income),funded=required-f.unfunded;
-   const objective=d.projection.find(r=>r.age===inp.objectiveAge);
+   const inp=getInputs(),year=d.projection[0],host=$('liveReviewOutput');host.classList.remove('hidden');
+   if(d.monthly){
+     host.innerHTML='<h3>Monthly funding projection from actual balances</h3><p class="note">The model reviews the rolling CORE return each month. These are forecast withdrawals, not year-start instructions. To confirm an annual review, select Annual in Strategy.</p><div class="table-wrap"><table><thead><tr><th>Month</th><th>Fund payouts used</th><th>CORE sale</th><th>Bridge Cash</th><th>Funding shortfall</th></tr></thead><tbody>'+year.months.map(x=>'<tr><td>Month '+x.month+'</td><td>'+m(x.used)+'</td><td>'+m(x.fromCore)+'</td><td>'+m(x.fromCash)+'</td><td>'+m(x.unfunded)+'</td></tr>').join('')+'</tbody></table></div>';
+     return;
+   }
+   const f=d.funding,fundTotal=sum(f.funds),required=d.required,funded=required-f.unfunded;
+   const objective=d.projection.find(r=>Math.abs(r.endAge-inp.objectiveAge)<1e-7);
    const max=Math.max(0,Math.min(100,Number($('maxFundAllocation')?.value)||100))/100;
    const concentration=d.holdings.filter((h,i)=>fundTotal>0&&f.funds[i]/fundTotal>max+.0001).map(h=>h.name);
-   const host=$('liveReviewOutput');host.classList.remove('hidden');
-   const staged=d.projection.some(r=>r.staged);
-   host.innerHTML='<h3>'+(staged?'Optional full-year prefunding (without future payouts)':'Year-start financial actions')+'</h3><p class="note">'+(staged?'This is a separate prefunding option. No unreceived distributions reduce this year-start amount. Do not execute these sales as well as the projected monthly Roadmap sales. ':'')+(d.priorCore>0?'Previous CORE total return: '+pctLocal(d.priorReturn):'First review: no previous CORE baseline; no strong-year gain assumed.')+' · '+(f.isGood?'Strong-year rule':'Weak-year rule')+'. Withdrawal is treated as spent at the start of the year.</p>'+
+   host.innerHTML='<h3>Year-start financial actions</h3><p class="note">'+(d.priorCore>0?'Previous CORE total return: '+pctLocal(d.priorReturn):'First review: no previous CORE baseline; no strong-year gain assumed.')+' · '+(f.isGood?'Strong-year rule':'Weak-year rule')+'. Expected payouts allowed for: '+m(year.forecastOffset)+'. Transfer the amount below into annual spending cash; payout forecasts are not guaranteed.</p>'+
     '<div class="summary"><div class="metric"><div class="label">Funding required</div><div class="value">'+m(required)+'</div></div><div class="metric"><div class="label">Withdraw from Bridge Cash</div><div class="value">'+m(f.fromCash)+'</div></div><div class="metric"><div class="label">CORE sales for spending</div><div class="value">'+m(f.fromCore)+'</div></div><div class="metric"><div class="label">Refill Bridge Cash</div><div class="value">'+m(f.cashRefill)+'</div></div></div>'+
     '<div class="table-wrap"><table><thead><tr><th>Holding</th><th>Before funding</th><th>Sell</th><th>After funding</th></tr></thead><tbody>'+d.holdings.map((h,i)=>'<tr><td>'+esc(h.name)+'</td><td>'+m(h.value)+'</td><td>'+m(f.sales[i])+'</td><td>'+m(f.funds[i])+'</td></tr>').join('')+'<tr><td>Bridge Cash</td><td>'+m(d.cash)+'</td><td>Withdraw '+m(f.fromCash)+'</td><td>'+m(f.cash)+'</td></tr></tbody></table></div>'+
     '<p><strong>Remaining investment portfolio: '+m(d.remaining)+'</strong> · Funded '+m(funded)+' of '+m(required)+'</p>'+
-    (f.unfunded>.005?'<p class="live-review-warning">Unfunded expenditure: '+m(f.unfunded)+'</p>':'')+
+    (f.unfunded>.005?'<p class="live-review-warning">Initial transfer not fully funded: '+m(f.unfunded)+'</p>':'')+
     (concentration.length?'<p class="live-review-warning">After funding, these CORE holdings exceed the optimiser maximum allocation ('+pctLocal(max)+'): '+concentration.map(esc).join(', ')+'. No automatic rebalancing applied.</p>':'')+
-    '<details open><summary>'+(staged?'Alternative payout-funded monthly roadmap':'Updated median-market roadmap from actual opening balances')+'</summary><p class="note">'+(staged?'This alternative starts from the actual opening holdings before the optional prefunding above. It is not a projection of the full-year prefunding actions. ':'')+'Annual planning projection (not a new Monte Carlo). Future planned incomes and expenditures are retained; living expenses start from your confirmed current-year amount. Year-end balances include projected market changes.</p>'+
-    '<div class="summary"><div class="metric"><div class="label">End of review year</div><div class="value">'+m(d.projection[0]?.planBalance)+'</div></div><div class="metric"><div class="label">At end of objective-age year</div><div class="value">'+m(objective?.planBalance)+'</div></div><div class="metric"><div class="label">End of plan</div><div class="value">'+m(d.projection.at(-1)?.planBalance)+'</div></div></div>'+
+    (year.topupCash+year.topupCore>.005?'<p class="live-review-warning">Projected additional withdrawals during this year: '+m(year.topupCash+year.topupCore)+'. These are not included in the year-start sale instructions.</p>':'')+
+    '<details open><summary>Updated median-market roadmap from actual opening balances</summary><p class="note">This projection follows the annual funding plan above. Future planned incomes and expenditures are retained; unused spending cash is kept outside the investment portfolio.</p>'+
+    '<div class="summary"><div class="metric"><div class="label">End of review year</div><div class="value">'+m(d.projection[0]?.planBalance)+'</div></div><div class="metric"><div class="label">At objective age</div><div class="value">'+m(objective?.planBalance)+'</div></div><div class="metric"><div class="label">End of plan</div><div class="value">'+m(d.projection.at(-1)?.planBalance)+'</div></div></div>'+
     '<div class="table-wrap"><table><thead><tr><th>Age</th><th>CORE</th><th>Bridge Cash</th><th>Plan balance</th></tr></thead><tbody>'+d.projection.map(r=>'<tr><td>'+r.age+'</td><td>'+m(r.closingCore)+'</td><td>'+m(r.closingCash)+'</td><td>'+m(r.planBalance)+'</td></tr>').join('')+'</tbody></table></div></details>'+
     '<p class="note">Modelled instructions, gross before tax. Verify against your actual account before executing. Confirming saves the calculated actions, not an executed transaction.</p>'+
     '<button class="primary" id="confirmLiveReview" type="button" '+($('livePractice').checked?'disabled':'')+'>Confirm &amp; save annual review</button>'+
@@ -113,14 +120,14 @@
    $('confirmLiveReview').addEventListener('click',saveReview);
  }
  function saveReview(){
-   if(!draft||$('livePractice').checked||context?.signature!==strategySignature()||context?.id!==project()?.id)return;
+   if(!draft||draft.monthly||$('livePractice').checked||context?.signature!==strategySignature()||context?.id!==project()?.id)return;
    const p=project();if(!p)return;
    if(records().some(r=>r.age===draft.age)){$('liveReviewError').textContent='A confirmed review already exists for this age. It will not be overwritten.';return;}
    const last=records().slice().sort((a,b)=>b.age-a.age)[0];
    if(last&&draft.age!==last.age+1){$('liveReviewError').textContent='Confirm reviews in consecutive age order; practice mode can be used for any year.';return;}
    if(last&&last.currency!==draft.currency){$('liveReviewError').textContent='The display currency differs from the previous confirmed review. Restore the previous currency before confirming.';return;}
    const prev=last?.strategy;
-   const policyKey=p=>JSON.stringify({basics:Object.fromEntries(['cashTrigger','badYearRule','goodYearRule','saleMethod','weakPriorityEnabled','strongPriorityEnabled','cashTargetMode','cashTargetValue','cashRefillEnabled','cashRefillMaxMode','cashRefillMaxValue','cashFloorMode','cashFloor','distributionSurplusPolicy'].map(k=>[k,p?.basics?.[k]])),funds:(p?.funds||[]).map(f=>[f.id,f.value,!!f.defensiveReserve,salePriority(f.weakSalePriority),salePriority(f.strongSalePriority),f.distributionMode,f.distributionYield,f.distributionFrequency,f.distributionVariability,f.distributionEndAge])});
+   const policyKey=p=>JSON.stringify({basics:Object.fromEntries(['reviewFrequency','cashTrigger','badYearRule','goodYearRule','saleMethod','weakPriorityEnabled','strongPriorityEnabled','cashTargetMode','cashTargetValue','cashRefillEnabled','cashRefillMaxMode','cashRefillMaxValue','cashFloorMode','cashFloor','distributionSurplusPolicy'].map(k=>[k,p?.basics?.[k]])),funds:(p?.funds||[]).map(f=>[f.id,f.value,!!f.defensiveReserve,salePriority(f.weakSalePriority),salePriority(f.strongSalePriority),f.distributionMode,f.distributionYield,f.distributionFrequency,f.distributionVariability,f.distributionEndAge])});
    const changed=prev&&policyKey(prev)!==policyKey(draft.strategy);
    if(!confirm((changed?'The loaded retirement strategy differs from your last confirmed review. Confirm this intentional strategy change.\n\n':'')+'Save the annual review at age '+draft.age+'? Verify that all actual opening balances and spending are correct. This records the proposed funding actions in this project.'))return;
    const record=cloneSimple(draft);record.confirmedAt=new Date().toISOString();

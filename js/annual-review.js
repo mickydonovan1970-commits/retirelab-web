@@ -6,394 +6,41 @@
   let roadmapChartPoints = [];
   let roadmapChartHoverIndex = null;
 
-  function clampLocal(value,min,max){return Math.min(max,Math.max(min,value))}
-
-  function applyFundSale(funds,amount,method,targetWeights){
-    const sales=funds.map(()=>0);
-    let remaining=Math.max(0,amount);
-    if(remaining<=.005)return sales;
-
-    if(method==='equal'){
-      let active=funds.map((value,index)=>value>.005?index:null).filter(index=>index!==null);
-      while(remaining>.005&&active.length){
-        const each=remaining/active.length;
-        const next=[];
-        active.forEach(index=>{
-          const take=Math.min(each,funds[index]);
-          funds[index]-=take;
-          sales[index]+=take;
-          remaining-=take;
-          if(funds[index]>.005)next.push(index);
-        });
-        active=next;
-      }
-      return sales;
-    }
-
-    if(method==='proportional'){
-      const total=funds.reduce((sum,value)=>sum+value,0);
-      if(total<=0)return sales;
-      const requested=Math.min(amount,total);
-      funds.forEach((value,index)=>{
-        const take=Math.min(value,requested*value/total);
-        funds[index]-=take;
-        sales[index]+=take;
-        remaining-=take;
-      });
-      return sales;
-    }
-
-    while(remaining>.005&&funds.reduce((sum,value)=>sum+value,0)>.005){
-      const total=funds.reduce((sum,value)=>sum+value,0);
-      let best=0,bestOver=-Infinity;
-      funds.forEach((value,index)=>{
-        const overweight=value/total-targetWeights[index];
-        if(value>.005&&overweight>bestOver){best=index;bestOver=overweight}
-      });
-      const take=Math.min(remaining,funds[best]);
-      funds[best]-=take;
-      sales[best]+=take;
-      remaining-=take;
-    }
-    return sales;
-  }
-
-  function fundWithdrawal(funds,requested,method,targetWeights){
-    const available=funds.reduce((sum,value)=>sum+value,0);
-    const amount=Math.min(Math.max(0,requested),available);
-    return {amount,sales:applyFundSale(funds,amount,method,targetWeights)};
-  }
-
-  function defensiveWithdrawal(funds,requested){
-    const sales=funds.map(()=>0);
-    const indexes=fundDefs.map((fund,index)=>fund.defensiveReserve?index:null).filter(index=>index!==null&&funds[index]>.005);
-    const available=indexes.reduce((sum,index)=>sum+funds[index],0);
-    const amount=Math.min(Math.max(0,requested),available);
-    if(amount<=.005)return {amount:0,sales};
-    indexes.forEach(index=>{const take=Math.min(funds[index],amount*funds[index]/available);funds[index]-=take;sales[index]+=take});
-    return {amount,sales};
-  }
-
-  function correlatedAnnualNormals(rng,count){
-    const L=cholesky(buildCorrelationMatrix());
-    const z=Array.from({length:count},()=>randn(rng));
-    const correlated=Array(count).fill(0);
-    for(let i=0;i<count;i++)for(let k=0;k<=i;k++)correlated[i]+=L[i][k]*z[k];
-    return correlated;
-  }
-
-  function yearlyFundReturns(mode,rng){
-    if(mode==='median'){
-      return fundDefs.map(fund=>{
-        const mu=(+fund.ret||0)/100;
-        const vol=Math.max(0,(+fund.vol||0)/100);
-        return Math.exp(mu-.5*vol*vol)-1;
-      });
-    }
-    const shocks=correlatedAnnualNormals(rng,fundDefs.length);
-    return fundDefs.map((fund,index)=>{
-      const mu=(+fund.ret||0)/100;
-      const vol=Math.max(0,(+fund.vol||0)/100);
-      return Math.exp(mu-.5*vol*vol+vol*shocks[index])-1;
-    });
-  }
-
-  function spendingForYear(inp,age,inflationIndex){
-    const normal=inp.spending*(inp.spendingIndex==='inflation'?inflationIndex:1);
-    const large=inp.expenses.reduce((sum,e)=>{
-      if(age+1e-9<e.start||age>=e.start+e.term-1e-9)return sum;
-      const annual=e.term<=1?e.amount:e.amount/e.term;
-      return sum+annual*(e.indexed?inflationIndex:1);
-    },0);
-    return {normal,large,total:normal+large};
-  }
-
-  function incomeForYear(inp,age,inflationIndex,incomeStartFactors){
-    return inp.incomes.reduce((sum,x,index)=>{
-      if(age+1e-9<x.start||age>x.end)return sum;
-      if(incomeStartFactors[index]===null)incomeStartFactors[index]=inflationIndex;
-      const startingAmount=x.basis==='today'?x.amount*incomeStartFactors[index]:x.amount;
-      const indexed=Math.pow(1+x.index/100,Math.max(0,age-x.start));
-      return sum+startingAmount*indexed;
-    },0);
-  }
-
-  // Shared annual funding calculation: planning roadmaps and actual annual reviews.
-  function calculateAnnualFunding(inp,openingFunds,openingCash,spend,income,priorReturn,priorGain,priorReviewCore,targetWeights,openingUnfunded=0){
-    let funds=openingFunds.slice(),cash=openingCash,cumulativeUnfunded=openingUnfunded;
-      let need=Math.max(0,spend.total-income);
-      let surplus=Math.max(0,income-spend.total);
-      if(surplus>0&&cumulativeUnfunded>0){
-        const arrearsPaid=Math.min(surplus,cumulativeUnfunded);
-        cumulativeUnfunded-=arrearsPaid;
-        surplus-=arrearsPaid;
-      }
-      cash+=surplus;
-
-      const isGood=priorReturn>inp.trigger;
-      let fromCash=0;
-      let fromCore=0;
-      let cashRefill=0;
-      const sales=funds.map(()=>0);
-      const portfolioBeforeFunding=funds.reduce((sum,value)=>sum+value,0)+cash;
-      const floor=bridgeCashFloor(inp,portfolioBeforeFunding);
-      let coreBudget=0;
-      if(isGood){
-        if(inp.goodYearRule==='trigger_amount')coreBudget=Math.max(0,inp.trigger*priorReviewCore);
-        else if(inp.goodYearRule==='actual_gain')coreBudget=Math.max(0,priorGain);
-        else coreBudget=Infinity;
-      }
-
-      const takeCash=(requested,respectFloor=true)=>{
-        const available=respectFloor?Math.max(0,cash-floor):Math.max(0,cash);
-        const taken=Math.min(Math.max(0,requested),available);
-        cash-=taken;
-        return taken;
-      };
-      const takeCore=(requested,purpose='spending')=>{
-        const usePriority=isGood?inp.strongPriorityEnabled:inp.weakPriorityEnabled;
-        let result;
-        if(usePriority){
-          const before=funds.slice(),amount=withdrawByPriority(funds,requested,salePriorityGroups(isGood));
-          result={amount,sales:before.map((v,i)=>v-funds[i])};
-        }else result=fundWithdrawal(funds,requested,inp.saleMethod,targetWeights);
-        if(purpose==='spending')fromCore+=result.amount;
-        result.sales.forEach((value,index)=>sales[index]+=value);
-        return result.amount;
-      };
-
-      if(isGood){
-        const coreForSpending=takeCore(Math.min(need,coreBudget),'spending');
-        need-=coreForSpending;
-        coreBudget-=coreForSpending;
-        if(need>.005){const taken=takeCash(need,true);fromCash+=taken;need-=taken}
-        if(need>.005){
-          const extra=takeCore(need,'spending');
-          need-=extra;
-          if(Number.isFinite(coreBudget))coreBudget=Math.max(0,coreBudget-extra);
-        }
-      }else if(inp.badYearRule==='core_first'){
-        need-=takeCore(need,'spending');
-        if(need>.005){const taken=takeCash(need,false);fromCash+=taken;need-=taken}
-      }else{
-        const taken=takeCash(need,false);fromCash+=taken;need-=taken;
-        if(need>.005&&inp.badYearRule==='cash_defensive'&&!inp.weakPriorityEnabled){
-          const defensive=defensiveWithdrawal(funds,need);
-          defensive.sales.forEach((value,index)=>sales[index]+=value);
-          fromCore+=defensive.amount;need-=defensive.amount;
-        }
-        if(need>.005)need-=takeCore(need,'spending');
-      }
-
-      const unfunded=Math.max(0,need);
-      cumulativeUnfunded+=unfunded;
-
-      if(isGood&&inp.cashRefillEnabled&&unfunded<=.005&&cumulativeUnfunded<=.005){
-        const coreNow=funds.reduce((sum,value)=>sum+value,0);
-        const remainingPortfolio=coreNow+cash;
-        const target=bridgeCashTarget(inp,remainingPortfolio);
-        const targetShortfall=Math.max(0,target-cash);
-        const cap=bridgeCashRefillCap(inp,coreNow);
-        const refillRequest=Math.min(targetShortfall,cap,coreBudget);
-        cashRefill=takeCore(refillRequest,'refill');
-        cash+=cashRefill;
-        if(Number.isFinite(coreBudget))coreBudget=Math.max(0,coreBudget-cashRefill);
-      }
-      return {funds,cash,fromCash,fromCore,cashRefill,sales,floor,unfunded,cumulativeUnfunded,surplus,isGood};
-  }
-  window.retireLabAnnualFunding=calculateAnnualFunding;
-
-  // Distribution-funded plans use monthly receipts and withdrawals, never anticipated payouts.
-  // Annual returns are smoothed over 12 months; fund sales follow the annual review decision.
-  function calculateDistributionYear(inp,openingFunds,openingCash,spend,income,priorReturn,priorGain,priorReviewCore,targetWeights,openingUnfunded,age,mode,fundReturns,configs){
-    const funds=openingFunds.slice(),sales=funds.map(()=>0),ledger=createDistributionLedger(funds.length),months=[];
-    let cash=openingCash,arrears=openingUnfunded,fromCash=0,fromCore=0,cashRefill=0,unfunded=0,surplus=0;
-    let distributions=0,distributionsUsed=0,distributionArrears=0,annualGain=0,cashInterest=0,returnFactor=1,withdrawal=0;
-    const sum=xs=>xs.reduce((a,b)=>a+b,0);
-    const isGood=priorReturn>inp.trigger,groups=(isGood?inp.strongPriorityEnabled:inp.weakPriorityEnabled)?salePriorityGroups(isGood):null;
-    let budget=isGood?(inp.goodYearRule==='trigger_amount'?Math.max(0,inp.trigger*priorReviewCore):inp.goodYearRule==='actual_gain'?Math.max(0,priorGain):Infinity):0;
-    const takeCore=(request,defensive=false)=>{
-      const before=funds.slice();
-      const taken=defensive?withdrawFromDefensiveReserve(funds,request):withdrawForMarketYear(funds,request,inp,targetWeights,isGood,groups);
-      before.forEach((b,i)=>sales[i]+=b-funds[i]);
-      return taken;
-    };
-    const cashTarget=bridgeCashTarget(inp,sum(funds)+cash),floor=bridgeCashFloor(inp,sum(funds)+cash);
-    if(isGood&&inp.cashRefillEnabled){
-      cashRefill=takeCore(Math.min(Math.max(0,cashTarget-cash),bridgeCashRefillCap(inp,sum(funds)),budget));
-      cash+=cashRefill;budget=Math.max(0,budget-cashRefill);
-    }
-    const fundedCash=cash,fundedCore=sum(funds);
-    const growth=fundReturns.map(r=>Math.pow(1+r,1/12));
-    const shocks=fundReturns.map((r,i)=>{
-      const vol=Math.max(0,+fundDefs[i].vol||0)/100;
-      return vol>0&&mode==='example'?(Math.log1p(r)-(fundDefs[i].ret/100-.5*vol*vol))/vol:0;
-    });
-    for(let m=1;m<=12;m++){
-      const before=sum(funds);let paid=0;
-      funds.forEach((v,i)=>{
-        const gross=v*growth[i],payout=distributionPayout(configs[i],v,gross,shocks[i],age,m);
-        funds[i]=gross-payout;annualGain+=gross-v;paid+=payout;recordDistribution(ledger,i,payout);
-      });
-      distributions+=paid;
-      returnFactor*=before>0?(sum(funds)+paid)/before:1;
-      const interest=cash*(Math.pow(1+inp.cashRate,1/12)-1);cash+=interest;cashInterest+=interest;
-      // Planned annual large expenses fall in the first month; subsequent receipts cannot fund them retroactively.
-      const cost=spend.normal/12+(m===1?spend.large:0),external=income/12;
-      const routed=routeDistributionIncome(ledger,Math.max(0,cost-external),Math.max(0,external-cost),arrears);
-      arrears=routed.arrears;distributionArrears+=routed.arrearsFromDistributions;distributionsUsed+=routed.used;
-      cash+=routed.cashSurplus;surplus+=routed.cashSurplus;withdrawal+=routed.shortfall;
-      let need=routed.shortfall,monthCash=0,monthCore=0;
-      const spendCore=(request,defensive=false)=>{const t=takeCore(request,defensive);monthCore+=t;need=Math.max(0,need-t);return t};
-      const spendCash=minimum=>{const t=Math.min(need,Math.max(0,cash-minimum));cash-=t;monthCash+=t;need=Math.max(0,need-t)};
-      if(isGood){
-        budget=Math.max(0,budget-spendCore(Math.min(need,budget)));
-        spendCash(bridgeCashFloor(inp,sum(funds)+cash));
-        if(need>0)spendCore(need);
-      }else if(inp.badYearRule==='core_first'){
-        spendCore(need);spendCash(0);
-      }else{
-        spendCash(0);
-        if(need>0&&inp.badYearRule==='cash_defensive'&&!inp.weakPriorityEnabled)spendCore(need,true);
-        if(need>0)spendCore(need);
-      }
-      fromCash+=monthCash;fromCore+=monthCore;
-      if(need>.01){unfunded+=need;arrears+=need;}
-      months.push({month:m,paid,used:routed.used,fromCash:monthCash,fromCore:monthCore,unfunded:need,available:ledger.total});
-    }
-    const settled=settleDistributionIncome(ledger,funds,inp.distributionSurplusPolicy);cash+=settled.bridge;
-    const closingCore=sum(funds);
-    return {funds,cash,age,staged:true,normal:spend.normal,large:spend.large,totalSpend:spend.total,income,withdrawal,
-      openingCash,openingCore:sum(openingFunds),openingPortfolio:openingCash+sum(openingFunds),
-      fundedCash,fundedCore,fundedPortfolio:fundedCash+fundedCore,fromCash,fromCore,cashRefill,totalCoreSale:fromCore+cashRefill,cashTarget,cashFloor:floor,
-      unfunded,sales,priorReturn,priorGain,isGood,closingCash:cash,closingCore,closingPortfolio:cash+closingCore,openingUnfunded,
-      cumulativeUnfunded:arrears,planBalance:cash+closingCore-arrears,surplus,annualGain,cashInterest,distributions,distributionsUsed,
-      distributionArrears,distributionBridge:settled.bridge,distributionReinvested:settled.reinvested,months,
-      coreBeforeReturn:fundedCore,annualReturn:returnFactor-1,portfolioReturn:returnFactor-1,fundReturns,mode};
-  }
-  window.retireLabDistributionYear=calculateDistributionYear;
-
+  // Shared path, same review frequency, market shocks, expenses and income timing
+  // as the Monte Carlo. Median uses zero shocks; Example uses a complete seeded path.
   function buildRoadmap(mode='median',example=1,anchor=null){
-    const inp=getInputs();
-    const start=anchor?anchor.age:Math.ceil(inp.currentAge);
-    const end=Math.floor(inp.endAge);
-    const startingCore=Math.max(0,inp.sippTotal-inp.cashStart);
+    const original=getInputs(),start=anchor?anchor.age:original.currentAge;
+    const startingCore=Math.max(0,original.sippTotal-original.cashStart);
     const rawWeights=startingCore>0?fundDefs.map(f=>Math.max(0,+f.value||0)/startingCore):fundDefs.map(()=>1/fundDefs.length);
-    const weightSum=rawWeights.reduce((a,b)=>a+b,0)||1;
-    const targetWeights=rawWeights.map(w=>w/weightSum);
-    let funds=anchor?anchor.funds.slice():targetWeights.map(weight=>startingCore*weight);
-    let cash=anchor?anchor.cash:Math.max(0,inp.cashStart);
-    let inflationIndex=anchor?Math.pow(1+inp.inflMean,Math.max(0,start-inp.currentAge)):1;
-    let priorReturn=anchor?anchor.priorReturn:0;
-    let priorGain=anchor?anchor.priorGain:0;
-    let priorReviewCore=anchor?anchor.priorCore:startingCore;
-    const incomeStartFactors=inp.incomes.map(x=>anchor&&x.start<start?Math.pow(1+inp.inflMean,Math.max(0,x.start-inp.currentAge)):null);
-    const distributionConfigs=fundDefs.map(distributionSettings);
-    const staged=distributionConfigs.some(d=>d.enabled&&d.yield>0);
-    const rng=mulberry32(((inp.seed||1)+(Math.max(1,example)-1)*100003+620000)>>>0);
-    const rows=[];
-    let cumulativeUnfunded=0;
-
-    for(let age=start;age<=end;age++){
-      const openingFunds=[...funds];
-      const openingCore=openingFunds.reduce((sum,value)=>sum+value,0);
-      const openingCash=cash;
-      const spend=spendingForYear(inp,age,inflationIndex);
-      let income=incomeForYear(inp,age,inflationIndex,incomeStartFactors);
-      if(anchor){
-        spend.normal=anchor.spending*(inp.spendingIndex==='inflation'?inflationIndex/Math.pow(1+inp.inflMean,Math.max(0,start-inp.currentAge)):1);
-        if(age===start){spend.large=anchor.large;income=anchor.income;}
-        spend.total=spend.normal+spend.large;
-      }
-      const openingUnfunded=cumulativeUnfunded;
-      if(staged){
-        const fundReturns=yearlyFundReturns(mode,rng);
-        const result=calculateDistributionYear(inp,funds,cash,spend,income,priorReturn,priorGain,priorReviewCore,targetWeights,cumulativeUnfunded,age,mode,fundReturns,distributionConfigs);
-        funds=result.funds;cash=result.cash;cumulativeUnfunded=result.cumulativeUnfunded;
-        const {funds:unusedFunds,cash:unusedCash,...row}=result;
-        row.example=example;
-        row.inflationRate=mode==='median'?inp.inflMean:clampLocal(inp.inflMean+inp.inflVol*randn(rng),-.02,.15);
-        rows.push(row);
-        priorReturn=row.annualReturn;priorGain=Math.max(0,priorReturn*row.coreBeforeReturn);priorReviewCore=row.coreBeforeReturn;
-        inflationIndex*=1+row.inflationRate;
-        continue;
-      }
-      const funding=calculateAnnualFunding(inp,funds,cash,spend,income,priorReturn,priorGain,priorReviewCore,targetWeights,cumulativeUnfunded);
-      funds=funding.funds;cash=funding.cash;cumulativeUnfunded=funding.cumulativeUnfunded;
-      const {fromCash,fromCore,cashRefill,sales,floor,unfunded,surplus,isGood}=funding;
-      const coreBeforeReturn=funds.reduce((sum,value)=>sum+value,0);
-      const fundReturns=yearlyFundReturns(mode,rng);
-      const distributions=0;
-      let annualGain=0;
-      funds=funds.map((value,index)=>{
-        const gross=value*(1+fundReturns[index]);annualGain+=gross-value;return gross;
-      });
-      const cashBeforeInterest=cash;
-      cash*=1+inp.cashRate;
-      const cashInterest=cash-cashBeforeInterest;
-      cash+=distributions;
-      const closingCore=funds.reduce((sum,value)=>sum+value,0);
-      // Total return inclusive of distributions, before withdrawals.
-      const annualReturn=coreBeforeReturn>0?annualGain/coreBeforeReturn:0;
-      annualGain=closingCore+distributions-coreBeforeReturn;
-      const portfolioReturn=annualReturn;
-
-      rows.push({
-        age,
-        normal:spend.normal,
-        large:spend.large,
-        totalSpend:spend.total,
-        income,
-        withdrawal:Math.max(0,spend.total-income),
-        openingCash,
-        openingCore,
-        openingPortfolio:openingCash+openingCore,
-        fundedCash:cashBeforeInterest,
-        fundedCore:coreBeforeReturn,
-        fundedPortfolio:cashBeforeInterest+coreBeforeReturn,
-        fromCash,
-        fromCore,
-        cashRefill,
-        totalCoreSale:fromCore+cashRefill,
-        cashTarget:bridgeCashTarget(inp,coreBeforeReturn+cashBeforeInterest),
-        cashFloor:floor,
-        unfunded,
-        sales,
-        priorReturn,
-        priorGain,
-        isGood,
-        closingCash:cash,
-        closingCore,
-        closingPortfolio:cash+closingCore,
-        openingUnfunded,
-        cumulativeUnfunded,
-        planBalance:cash+closingCore-cumulativeUnfunded,
-        surplus,
-        annualGain,
-        cashInterest,
-        distributions,
-        coreBeforeReturn,
-        annualReturn,
-        portfolioReturn,
-        fundReturns,
-        inflationRate:mode==='median'?inp.inflMean:clampLocal(inp.inflMean+inp.inflVol*randn(rng),-.02,.15),
-        mode,
-        example
-      });
-
-      priorReturn=annualReturn;
-      priorGain=Math.max(0,annualReturn*coreBeforeReturn);
-      priorReviewCore=coreBeforeReturn;
-      const nextInflation=rows[rows.length-1].inflationRate;
-      inflationIndex*=1+nextInflation;
-    }
-    return rows;
+    const weightSum=retirementSum(rawWeights)||1,targetWeights=rawWeights.map(w=>w/weightSum);
+    const initialInflation=anchor?Math.pow(1+original.inflMean,Math.max(0,start-original.currentAge)):1;
+    const inp={...original,currentAge:start};
+    if(anchor)inp.spending=anchor.spending/(inp.spendingIndex==='inflation'?initialInflation:1);
+    const ctx=retirementContext(inp,targetWeights),rng=mulberry32(((inp.seed||1)+(Math.max(1,example)-1)*100003+620000)>>>0);
+    const path=retirementPath(ctx,rng,anchor?anchor.funds:targetWeights.map(w=>startingCore*w),anchor?anchor.cash:Math.max(0,inp.cashStart),{
+      median:mode==='median',trace:true,initialInflation,
+      priorReturn:anchor?anchor.priorReturn:0,priorCore:anchor?anchor.priorCore:null,
+      incomeFactors:anchor?inp.incomes.map(x=>x.start<start?Math.pow(1+inp.inflMean,Math.max(0,x.start-original.currentAge)):null):null,
+      openingSpendingPot:anchor?.spendingPot||0,
+      override:anchor?{spending:anchor.spending,large:anchor.large,income:anchor.income}:null
+    });
+    path.rows.forEach((row,i)=>{
+      row.example=example;row.endAge=+(row.age+row.months.length/12).toFixed(8);
+      row.incomeNames=anchor&&i===0?['Actual income']:inp.incomes.map(x=>x.name);
+      row.expenseNames=anchor&&i===0?['Reported planned and unexpected expenditures']:inp.expenses.map(x=>x.name);
+    });
+    return path.rows;
   }
 
   window.retireLabPlannedYear=age=>{
-    const inp=getInputs(),inflationIndex=Math.pow(1+inp.inflMean,Math.max(0,age-inp.currentAge));
-    const factors=inp.incomes.map(x=>Math.pow(1+inp.inflMean,Math.max(0,x.start-inp.currentAge)));
-    return {spend:spendingForYear(inp,age,inflationIndex),income:incomeForYear(inp,age,inflationIndex,factors)};
+    const inp=getInputs(),month=Math.max(0,Math.round((age-inp.currentAge)*12));
+    const inflation=Math.pow(1+inp.inflMean,month/12),factors=inp.incomes.map(x=>x.start<age?Math.pow(1+inp.inflMean,Math.max(0,x.start-inp.currentAge)):null);
+    let normal=0,large=0,income=0;
+    for(let k=0;k<Math.min(12,Math.max(0,Math.round((inp.endAge-age)*12)));k++){
+      const b=retirementMonthBudget(inp,month+k,inflation,factors);
+      normal+=b.normal;large+=retirementSum(b.expenses);income+=b.income;
+    }
+    return {spend:{normal,large,total:normal+large},income};
   };
   window.retireLabRoadmapFromActuals=anchor=>buildRoadmap('median',1,anchor);
 
@@ -407,17 +54,14 @@
   }
 
 
-  function roadmapEventsAtAge(age){
-    const inp=getInputs();
-    const events=[];
-    inp.expenses.forEach(expense=>{
-      if(age+1e-9<expense.start||age>=expense.start+expense.term-1e-9)return;
-      const annual=expense.term<=1?expense.amount:expense.amount/expense.term;
-      events.push({type:'expenditure',label:expense.name||'Planned expenditure',amount:annual});
+  function roadmapEventsAtAge(row){
+    const inp=getInputs(),events=[];
+    row.expenseNames.forEach((name,i)=>{
+      const amount=retirementSum(row.months.map(m=>m.expenses[i]||0));
+      if(amount>.005)events.push({type:'expenditure',label:name,amount});
     });
     inp.incomes.forEach(income=>{
-      if(Math.abs(age-income.start)>.001)return;
-      events.push({type:'income',label:income.name||'Guaranteed income begins',amount:income.amount});
+      if(income.start>=row.age-1e-8&&income.start<row.endAge-1e-8)events.push({type:'income',label:income.name||'Guaranteed income begins',amount:income.amount});
     });
     return events;
   }
@@ -433,8 +77,8 @@
     if(!canvas||!wrap||!description)return;
     const rows=Array.isArray(roadmap)?roadmap:[];
     description.textContent=roadmapMode==='median'
-      ?'Median Market — the smooth planning path used by the Roadmap.'
-      :`Example Lifetime ${exampleNumber} — this exact seeded market and inflation sequence.`;
+      ?'Median Market — the zero-shock planning path. Each point is the end of the year beginning at the displayed age.'
+      :`Example Lifetime ${exampleNumber} — a complete seeded monthly market and inflation sequence. Each point is the end of the displayed age-year.`;
 
     const cssWidth=Math.max(320,wrap.clientWidth);
     const cssHeight=Math.max(220,wrap.clientHeight);
@@ -489,7 +133,7 @@
       ctx.beginPath();ctx.moveTo(xFor(index-1),yFor(a.planBalance));ctx.lineTo(xFor(index),yFor(b.planBalance));ctx.stroke();
     }
 
-    roadmapChartPoints=rows.map((row,index)=>({x:xFor(index),y:yFor(row.planBalance),row,events:roadmapEventsAtAge(row.age)}));
+    roadmapChartPoints=rows.map((row,index)=>({x:xFor(index),y:yFor(row.planBalance),row,events:roadmapEventsAtAge(row)}));
 
     roadmapChartPoints.forEach(point=>{
       point.events.forEach((event,eventIndex)=>{
@@ -536,12 +180,12 @@
     const wrap=document.getElementById('roadmapChartWrap');
     if(!tooltip||!wrap||!point)return;
     const eventLines=point.events.map(event=>
-      `<span class="roadmap-tooltip-event">${event.type==='expenditure'?'Planned expenditure':'Income begins'}: ${event.label}${Number.isFinite(event.amount)?` · ${chartCurrency(event.amount)}`:''}</span>`
+      `<span class="roadmap-tooltip-event">${event.type==='expenditure'?'Planned expenditure':'Income begins'}: ${escapeRoadmap(event.label)}${Number.isFinite(event.amount)?` · ${chartCurrency(event.amount)}`:''}</span>`
     ).join('');
     const shortfallLine=point.row.cumulativeUnfunded>0
       ?`<span class="roadmap-tooltip-event roadmap-tooltip-shortfall">Cumulative unfunded expenditure: ${chartCurrency(point.row.cumulativeUnfunded)}</span>`
       :'';
-    tooltip.innerHTML=`<strong>Age ${point.row.age}</strong><span class="roadmap-tooltip-value">${chartCurrency(point.row.planBalance)}</span><span class="roadmap-tooltip-event">Plan balance shown on chart</span><span class="roadmap-tooltip-event">Remaining investment portfolio: ${chartCurrency(point.row.closingPortfolio)}</span>${shortfallLine}${eventLines}`;
+    tooltip.innerHTML=`<strong>Age ${point.row.age}–${point.row.endAge}</strong><span class="roadmap-tooltip-value">${chartCurrency(point.row.planBalance)}</span><span class="roadmap-tooltip-event">Plan balance at end of this year</span><span class="roadmap-tooltip-event">Remaining investment portfolio: ${chartCurrency(point.row.closingPortfolio)}</span>${shortfallLine}${eventLines}`;
     tooltip.classList.remove('hidden');
     const left=Math.min(wrap.clientWidth-tooltip.offsetWidth-8,Math.max(8,point.x+12));
     const top=Math.min(wrap.clientHeight-tooltip.offsetHeight-8,Math.max(8,point.y-18));
@@ -564,39 +208,38 @@
   }
 
   function renderAgeStrip(){
-    const inp=getInputs();
-    const start=Math.ceil(inp.currentAge);
-    const end=Math.floor(inp.endAge);
-    if(selectedAge===null||selectedAge<start||selectedAge>end)selectedAge=start;
+    const inp=getInputs(),months=Math.max(1,Math.round((inp.endAge-inp.currentAge)*12));
+    const ages=Array.from({length:Math.ceil(months/12)},(_,i)=>inp.currentAge+i);
+    if(selectedAge===null||!ages.includes(selectedAge))selectedAge=ages[0];
     annualAgeStrip.innerHTML='';
-    for(let age=start;age<=end;age++){
-      const button=document.createElement('button');
-      button.type='button';
+    for(const age of ages){
+      const button=document.createElement('button');button.type='button';
       button.className='annual-age-button'+(age===selectedAge?' active':'');
-      button.textContent=age;
+      button.textContent=Number(age.toFixed(2));
       button.addEventListener('click',()=>{selectedAge=age;renderAgeStrip();renderAnnualReview()});
       annualAgeStrip.appendChild(button);
     }
   }
 
-  function setDistributionRoadmapLabels(staged){
+  function setDistributionRoadmapLabels(row){
+    const monthly=!!row?.monthly,staged=!!row?.staged;
     document.getElementById('arDistributionFundingRow').classList.toggle('hidden',!staged);
-    document.getElementById('arWithdrawalLabel').textContent=staged?'Remaining funding from CORE / cash':'From portfolio';
-    document.getElementById('arActionsTitle').textContent=staged?'Financial actions during the year':'Year Start Financial Actions';
-    document.getElementById('arActionsIntro').textContent=staged?'Projected monthly withdrawals, with the sale policy set at the annual review.':'Actions required after the preceding year’s CORE return is known.';
-    document.getElementById('arSalesTitle').textContent=staged?'Projected CORE sales during year':'Execute CORE sales';
-    document.getElementById('arOpeningHeader').textContent=staged?'After initial refill':'After annual funding';
-    document.getElementById('arMovementHeader').textContent=staged?'Movement during year':'Growth during year';
-    arPortfolioExplanation.textContent=staged?'Spending leaves as it is funded. Opening balances are after any initial refill, not after a full year of spending. Only unused year-end distributions are moved or reinvested; the closing Bridge Cash and CORE carry forward.':'This year’s spending has already left the investment model. The remaining Bridge Cash and CORE balances are carried forward to the next review.';
+    document.getElementById('arDistributionFundingLabel').textContent=monthly?'Received payouts used for spending':'Expected payout funding at review';
+    document.getElementById('arWithdrawalLabel').textContent=monthly?'Portfolio withdrawals during year':'Planned year-start withdrawal';
+    document.getElementById('arActionsTitle').textContent=monthly?'Financial actions during the year':'Year Start Financial Actions';
+    document.getElementById('arActionsIntro').textContent=monthly?'Each month uses the rolling 12-month strategy review.':'Transfer the planned spending cash once, using the preceding CORE return.';
+    document.getElementById('arSalesTitle').textContent=monthly?'Projected CORE sales during year':'Projected CORE sales (initial + any top-ups)';
+    document.getElementById('arOpeningHeader').textContent=monthly?'Start of year':'After annual funding';
+    document.getElementById('arMovementHeader').textContent='Movement during year';
+    arPortfolioExplanation.textContent=monthly?'Withdrawals take place monthly, following the selected rules. Only remaining invested assets carry forward.':'Prefunded spending cash has left the investment portfolio. Any unused amount carries into next year’s spending budget without interest; it is not Bridge Cash or invested wealth.';
     document.getElementById('arMonthlyFunding').classList.add('hidden');
+    document.getElementById('arOpeningSpendingRow').classList.toggle('hidden',!row||monthly||row.openingSpendingPot<=.005);
+    document.getElementById('arOpeningSpending').textContent=gbp(row?.openingSpendingPot||0);
   }
 
   function resetRoadmapDisplay(age){
-    setDistributionRoadmapLabels(false);
-    const inp=getInputs();
-    const inflation=Math.pow(1+inp.inflMean,Math.max(0,age-inp.currentAge));
-    const spend=spendingForYear(inp,age,inflation);
-    const income=incomeForYear(inp,age,inflation,inp.incomes.map(()=>null));
+    setDistributionRoadmapLabels(null);
+    const {spend,income}=window.retireLabPlannedYear(age);
     arNormalSpend.textContent=gbp(spend.normal);
     arLargeSpend.textContent=gbp(spend.large);
     arTotalSpend.textContent=gbp(spend.total);
@@ -652,8 +295,35 @@
     element.innerHTML=`<strong>${signedGBP(value)}</strong><small>${percentage>0?'+':''}${(percentage*100).toFixed(1)}%</small>`;
   }
 
+  function escapeRoadmap(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+  function renderFundingSchedule(row){
+    const months=row.months,activeIncomes=row.incomeNames.map((name,i)=>({name,i})).filter(x=>months.some(m=>(m.incomeReceived[x.i]||0)>.005));
+    const expenseItems=row.expenseNames.map((name,i)=>({name,values:months.map(m=>m.expenses[i]||0)})).filter(x=>retirementSum(x.values)>.005);
+    const detail=document.getElementById('arMonthlyFunding');detail.classList.remove('hidden');
+    const oneOff=document.getElementById('arNamedExpenses');
+    oneOff.innerHTML=expenseItems.length?'<h4>One-off / planned expenditure</h4>'+expenseItems.map(e=>`<div class="roadmap-movement-line"><span>${escapeRoadmap(e.name)} <small class="note">· ${e.values.map((v,i)=>v>.005?'Month '+(i+1):'').filter(Boolean).join(', ')}</small></span><strong>${gbp(retirementSum(e.values))}</strong></div>`).join(''):'';
+    oneOff.classList.toggle('hidden',!expenseItems.length);
+    const cols=[];
+    if(row.staged)cols.push({name:'Dividend income',v:m=>m.used});
+    activeIncomes.forEach(x=>cols.push({name:x.name,v:m=>m.incomes[x.i]||0}));
+    if(!row.monthly)cols.push({name:'Annual spending cash',v:m=>m.potUsed});
+    if(row.monthly||row.topupCore>.005)cols.push({name:row.monthly?'CORE drawdown':'Extra CORE',v:m=>m.fromCore});
+    if(row.monthly||row.topupCash>.005)cols.push({name:row.monthly?'Bridge Cash drawdown':'Extra Bridge Cash',v:m=>m.fromCash});
+    cols.push({name:'Total funded',v:m=>m.funded});
+    if(months.some(m=>m.unfunded>.005))cols.push({name:'Shortfall',v:m=>m.unfunded,warning:true});
+    const header=document.getElementById('arMonthlyFundingHead');
+    header.innerHTML='<tr><th>Month</th>'+cols.map(c=>`<th>${escapeRoadmap(c.name)}</th>`).join('')+'</tr>';
+    const cells=m=>cols.map(c=>`<td${c.warning&&c.v(m)>.005?' class="roadmap-negative"':''}>${gbp(c.v(m))}</td>`).join('');
+    document.getElementById('arMonthlyFundingRows').innerHTML=months.map(m=>`<tr><td>Month ${m.month}${retirementSum(m.expenses)>.005?'<small class="note"> · '+gbp(retirementSum(m.expenses))+' planned</small>':''}</td>${cells(m)}</tr>`).join('');
+    document.getElementById('arMonthlyFundingFoot').innerHTML='<tr><th>Annual total</th>'+cols.map(c=>`<th${c.warning?' class="roadmap-negative"':''}>${gbp(retirementSum(months.map(c.v)))}</th>`).join('')+'</tr>';
+    document.getElementById('arMonthlyFundingNote').textContent=row.monthly?'Figures are the amounts used for lifestyle and planned expenditure. The CORE and Bridge Cash columns represent actual projected monthly withdrawals.':'Figures are amounts used for spending. Annual spending cash comes from the one transfer above; only exceptional additional withdrawals appear as extra CORE or Bridge Cash.';
+    document.getElementById('arSpendingCashNote').textContent=row.monthly?'':`Spending cash transferred at review: ${gbp(row.plannedCash+row.plannedCore)}. Unused spending cash carried forward: ${gbp(row.closingSpendingPot)} (outside invested wealth).`;
+    document.getElementById('arPayoutDetail').classList.toggle('hidden',!row.staged);
+    document.getElementById('arPayoutRows').innerHTML=row.staged?months.map(m=>`<tr><td>Month ${m.month}</td><td>${gbp(m.paid)}</td><td>${gbp(m.used)}</td><td>${gbp(m.available)}</td></tr>`).join(''):'';
+  }
+
   function renderAnnualReview(){
-    const age=selectedAge??Math.ceil(getInputs().currentAge);
+    const age=selectedAge??getInputs().currentAge;
     annualReviewAgeDisplay.textContent=`Age ${age}`;
     const row=roadmap?.find(item=>item.age===age);
     if(!row){resetRoadmapDisplay(age);return}
@@ -662,14 +332,14 @@
     arLargeSpend.textContent=gbp(row.large);
     arTotalSpend.textContent=gbp(row.totalSpend);
     arIncome.textContent=gbp(row.income);
-    setDistributionRoadmapLabels(!!row.staged);
-    arWithdrawal.textContent=gbp(row.withdrawal);
-    document.getElementById('arDistributionFunding').textContent=gbp(row.distributionsUsed||0);
+    setDistributionRoadmapLabels(row);
+    arWithdrawal.textContent=gbp(row.monthly?row.withdrawal:row.requested);
+    document.getElementById('arDistributionFunding').textContent=gbp(row.monthly?row.distributionsUsed:row.forecastOffset);
     arPortfolio.textContent=gbp(row.fundedPortfolio);
     arCash.textContent=gbp(row.fundedCash);
     arCore.textContent=gbp(row.fundedCore);
-    arCashTarget.textContent=gbp(row.fromCash);
-    arCoreSale.textContent=gbp(row.fromCore);
+    arCashTarget.textContent=gbp(row.monthly?row.fromCash:row.plannedCash);
+    arCoreSale.textContent=gbp(row.monthly?row.fromCore:row.plannedCore);
     arClosingPortfolio.textContent=gbp(row.closingPortfolio);
     arClosingCash.textContent=gbp(row.closingCash);
     arClosingCore.textContent=gbp(row.closingCore);
@@ -686,26 +356,36 @@
     const portfolioChange=row.closingPortfolio-row.fundedPortfolio;
     const cashChange=row.closingCash-row.fundedCash;
     const coreChange=row.closingCore-row.fundedCore;
+    const spendingCore=row.monthly?row.fromCore:row.topupCore,spendingCash=row.monthly?row.fromCash:row.topupCash;
     arPortfolioMovement.innerHTML=movementLines([
       {label:'Investment & cash return',value:row.annualGain+row.cashInterest},
-      ...(row.staged?[{label:'Payouts used for spending',value:-row.distributionsUsed},{label:'Payouts used for arrears',value:-row.distributionArrears},{label:'Portfolio withdrawals',value:-(row.fromCore+row.fromCash)},{label:'Other income surplus',value:row.surplus}]:[])
+      {label:'Payouts used for spending',value:-row.distributionsUsed},
+      {label:'Payouts used for arrears',value:-row.distributionArrears},
+      {label:row.monthly?'Portfolio withdrawals':'Extra withdrawals',value:-(spendingCore+spendingCash)},
+      {label:'Other income surplus',value:row.surplus}
     ]);
     arCashMovement.innerHTML=movementLines([
       {label:'Cash interest',value:row.cashInterest},
-      ...(row.staged?[{label:'Spending withdrawals',value:-row.fromCash},{label:'Other income surplus',value:row.surplus},{label:'Unused payouts at year end',value:row.distributionBridge}]:[{label:'Fund distributions received',value:row.distributions||0}])
+      {label:row.monthly?'Spending withdrawals':'Extra withdrawals',value:-spendingCash},
+      {label:'Other income surplus',value:row.surplus},
+      {label:'Unused payouts at year end',value:row.distributionBridge},
+      {label:'Bridge Cash refills',value:row.monthly?row.cashRefill:0}
     ]);
     arCoreMovement.innerHTML=movementLines([
       {label:'Investment return',value:row.annualGain},
-      {label:'Distributions paid out',value:-(row.distributions||0)},
-      ...(row.staged?[{label:'Sales for spending',value:-row.fromCore},{label:'Surplus payouts reinvested',value:row.distributionReinvested}]:[])
+      {label:'Distributions paid out',value:-row.distributions},
+      {label:row.monthly?'Sales for spending':'Extra sales',value:-spendingCore},
+      {label:'Surplus payouts reinvested',value:row.distributionReinvested},
+      {label:'Bridge Cash refills',value:row.monthly?-row.cashRefill:0}
     ]);
     renderChange(arPortfolioChange,portfolioChange,row.fundedPortfolio);
     renderChange(arCashChange,cashChange,row.fundedCash);
     renderChange(arCoreChange,coreChange,row.fundedCore);
 
-    const fundingTotal=Math.max(0,row.fromCash+row.fromCore);
-    const cashPct=fundingTotal>0?row.fromCash/fundingTotal*100:0;
-    const corePct=fundingTotal>0?row.fromCore/fundingTotal*100:0;
+    const reviewCash=row.monthly?row.fromCash:row.plannedCash,reviewCore=row.monthly?row.fromCore:row.plannedCore;
+    const fundingTotal=Math.max(0,reviewCash+reviewCore);
+    const cashPct=fundingTotal>0?reviewCash/fundingTotal*100:0;
+    const corePct=fundingTotal>0?reviewCore/fundingTotal*100:0;
     arCashPct.textContent=`${cashPct.toFixed(0)}% of portfolio funding`;
     arCorePct.textContent=`${corePct.toFixed(0)}% of portfolio funding`;
     arCashBar.style.width=`${cashPct}%`;
@@ -713,57 +393,38 @@
 
     arYearBadge.classList.remove('good-year','weak-year');
     arYearBadge.classList.add(row.isGood?'good-year':'weak-year');
-    arYearBadge.textContent=row.isGood?'Good year rule':'Weak year rule';
-    arPriorReturn.textContent=`Previous CORE return ${pct(row.priorReturn)}`;
-    arModeSource.textContent=roadmapMode==='median'
-      ?`Median year return ${pct(row.annualReturn)}`
-      :`Example ${exampleNumber} · this year ${pct(row.annualReturn)} · inflation ${pct(row.inflationRate)}`;
-
-    arPlanExplanation.textContent=`Gross withdrawal is planned expenditure of ${gbp(row.totalSpend)} less guaranteed income of ${gbp(row.income)}. Once funded, that money leaves the investment model. Figures are gross, before tax.`;
+    arYearBadge.textContent=row.monthly?'Monthly reviews':row.isGood?'Good year rule':'Weak year rule';
+    arPriorReturn.textContent=row.monthly?`${row.strongMonths} strong / ${row.reviewCount-row.strongMonths} weak months`:`Previous CORE return ${pct(row.priorReturn)}`;
+    arModeSource.textContent=roadmapMode==='median'? `Median year return ${pct(row.annualReturn)}`:`Example ${exampleNumber} · this year ${pct(row.annualReturn)} · inflation ${pct(row.inflationRate)}`;
+    arPlanExplanation.textContent=row.monthly?'Each month uses received income and payouts first, then the rolling review determines withdrawals.':'At the review, forecast income and payout timing determine how much spending cash to transfer. Future payments are not guaranteed; extra withdrawals are only made if that cash runs short.';
     const dNote=document.getElementById('arDistributionNote');
-    if(row.staged)arPlanExplanation.textContent='Payouts offset the monthly need after other income; only the residual is withdrawn from Bridge Cash or CORE. Large expenditures are modelled in month 1 of their scheduled year. All figures are gross, before tax.';
-    if(dNote){
-      dNote.classList.toggle('hidden',!row.staged);
-      dNote.textContent=row.staged?'Projected payouts: '+gbp(row.distributions)+' received · '+gbp(row.distributionsUsed)+' used for expenditure'+(row.distributionArrears>.005?' · '+gbp(row.distributionArrears)+' used for arrears':'')+' · '+gbp(row.distributionBridge+row.distributionReinvested)+' unused at year end ('+(getInputs().distributionSurplusPolicy==='reinvest'?'reinvested':'added to Bridge Cash')+'). Payouts are not guaranteed.':'';
-    }
-    if(row.staged){
-      const detail=document.getElementById('arMonthlyFunding');
-      detail.classList.remove('hidden');
-      document.getElementById('arMonthlyFundingRows').innerHTML=row.months.map(m=>`<tr><td>${m.month}</td><td>${gbp(m.paid)}</td><td>${gbp(m.used)}</td><td>${gbp(m.fromCash)}</td><td>${gbp(m.fromCore)}</td><td>${gbp(m.available)}</td><td>${gbp(m.unfunded)}</td></tr>`).join('');
-    }
+    dNote.classList.toggle('hidden',!row.staged);
+    dNote.textContent=row.staged?'Projected payouts: '+gbp(row.distributions)+' received · '+gbp(row.distributionsUsed)+' used for expenditure'+(row.distributionArrears>.005?' · '+gbp(row.distributionArrears)+' used for arrears':'')+' · '+gbp(row.distributionBridge+row.distributionReinvested)+' unused at year end ('+(getInputs().distributionSurplusPolicy==='reinvest'?'reinvested':'added to Bridge Cash')+'). Payouts are not guaranteed.':'';
+    renderFundingSchedule(row);
     const triggerText=`${(getInputs().trigger*100).toFixed(1)}%`;
-    const classification=row.isGood?'above':'at or below';
-    let actionText=`The preceding CORE return is ${pct(row.priorReturn)}, ${classification} the ${triggerText} trigger. `;
-    actionText+=`The selected rules therefore fund ${gbp(row.fromCore)} from CORE and ${gbp(row.fromCash)} from cash.`;
-    if(row.unfunded>.005)actionText+=` ${gbp(row.unfunded)} remains unfunded.`;
+    let actionText=row.monthly?`The rolling 12-month return is checked each month against the ${triggerText} trigger. The schedule uses ${row.strongMonths} strong and ${row.reviewCount-row.strongMonths} weak reviews.`:`The preceding CORE return is ${pct(row.priorReturn)}, ${row.isGood?'above':'at or below'} the ${triggerText} trigger. Transfer ${gbp(row.plannedCash+row.plannedCore)} at the review using the selected rules.`;
+    if(row.topupCash+row.topupCore>.005)actionText+=` Projected extra withdrawals total ${gbp(row.topupCash+row.topupCore)} if receipts fall short.`;
+    if(row.unfunded>.005)actionText+=` ${gbp(row.unfunded)} of expenditure could not be funded when due.`;
     arActionExplanation.textContent=actionText;
 
-    arActionStatus.className=`roadmap-action-status ${row.cumulativeUnfunded>.005?'shortfall-year':(row.isGood?'good-year':'weak-year')}`;
-    arActionStatus.textContent=row.cumulativeUnfunded>.005
-      ?`Plan shortfall · ${gbp(row.cumulativeUnfunded)} unfunded`
-      :(row.isGood?(row.cashRefill>.005?'Strong year · refill Bridge Cash':'Strong year'):'Weak year · protect CORE where possible');
-
+    arActionStatus.className=`roadmap-action-status ${row.cumulativeUnfunded>.005||row.topupCash+row.topupCore>.005?'shortfall-year':(row.isGood?'good-year':'weak-year')}`;
+    arActionStatus.textContent=row.cumulativeUnfunded>.005?`Plan shortfall · ${gbp(row.cumulativeUnfunded)} unfunded`:row.monthly?`${row.reviewCount} monthly reviews`:row.topupCash+row.topupCore>.005?'Potential in-year top-up':row.isGood?'Strong year':'Weak year';
     const actionRows=[];
-    if(row.staged)actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Use fund payouts as received</b><small>Before drawing on Bridge Cash or CORE</small></span><strong>${gbp(row.distributionsUsed)}</strong></div>`);
-    actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>${row.staged?'Fund remaining needs as they arise':'Fund annual spending'}</b><small>${gbp(row.fromCash)} from Bridge Cash and ${gbp(row.fromCore)} from CORE</small></span><strong>${gbp(row.fromCash+row.fromCore)}</strong></div>`);
-    if(row.cashRefill>.005){
-      actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Refill Bridge Cash</b><small>Target ${gbp(row.cashTarget)} · post-refill balance ${gbp(row.fundedCash)}</small></span><strong>${gbp(row.cashRefill)}</strong></div>`);
-    }else if(row.isGood&&getInputs().cashRefillEnabled){
-      const targetMet=row.fundedCash+0.005>=row.cashTarget;
-      actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Bridge Cash refill</b><small>${targetMet?'Target already met':'No permitted refill capacity remains under the strong-year rule'}</small></span><strong>${gbp(0)}</strong></div>`);
-    }else if(!row.isGood){
-      actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Defer Bridge Cash refill</b><small>Refills are only made after a strong CORE year</small></span><strong>—</strong></div>`);
-    }
-    if(row.unfunded>.005){
-      actionRows.push(`<div class="roadmap-action-row roadmap-action-shortfall"><span class="roadmap-action-check">!</span><span><b>Unable to fund expenditure</b><small>Cumulative unfunded balance ${gbp(row.cumulativeUnfunded)}</small></span><strong>−${gbp(row.unfunded)}</strong></div>`);
-    }
-    if(row.staged){
-      if(row.distributionBridge+row.distributionReinvested>.005)actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>${row.distributionReinvested>.005?'Reinvest unused payouts':'Add unused payouts to Bridge Cash'}</b><small>At year end only</small></span><strong>${gbp(row.distributionBridge+row.distributionReinvested)}</strong></div>`);
-    }else actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Leave remaining CORE invested</b><small>Continue with the selected target allocation</small></span><strong>${gbp(row.fundedCore)}</strong></div>`);
+    if(!row.monthly){
+      actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Transfer annual spending cash</b><small>${gbp(row.plannedCash)} from Bridge Cash and ${gbp(row.plannedCore)} from CORE${row.openingSpendingPot>.005?' · '+gbp(row.openingSpendingPot)+' already available':''}</small></span><strong>${gbp(row.plannedCash+row.plannedCore)}</strong></div>`);
+      if(row.requested-row.plannedCash-row.plannedCore>.01)actionRows.push(`<div class="roadmap-action-row roadmap-action-shortfall"><span class="roadmap-action-check">!</span><span><b>Initial funding target not fully met</b><small>Later income may cover part of the gap.</small></span><strong>${gbp(row.requested-row.plannedCash-row.plannedCore)}</strong></div>`);
+      if(row.topupCash+row.topupCore>.005)actionRows.push(`<div class="roadmap-action-row roadmap-action-shortfall"><span class="roadmap-action-check">!</span><span><b>Possible extra withdrawal during year</b><small>${gbp(row.topupCash)} from Bridge Cash · ${gbp(row.topupCore)} from CORE. Not part of the initial transfer.</small></span><strong>${gbp(row.topupCash+row.topupCore)}</strong></div>`);
+    }else actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Fund monthly needs</b><small>${gbp(row.fromCash)} from Bridge Cash and ${gbp(row.fromCore)} from CORE</small></span><strong>${gbp(row.fromCash+row.fromCore)}</strong></div>`);
+    if(row.cashRefill>.005)actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Refill Bridge Cash</b><small>${row.monthly?'Refills across monthly reviews':'At the year-start review'}</small></span><strong>${gbp(row.cashRefill)}</strong></div>`);
+    if(row.unfunded>.005)actionRows.push(`<div class="roadmap-action-row roadmap-action-shortfall"><span class="roadmap-action-check">!</span><span><b>Unable to fund expenditure when due</b><small>Cumulative unfunded balance ${gbp(row.cumulativeUnfunded)}</small></span><strong>−${gbp(row.unfunded)}</strong></div>`);
+    if(row.distributionBridge+row.distributionReinvested>.005)actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>${row.distributionReinvested>.005?'Reinvest unused payouts':'Add unused payouts to Bridge Cash'}</b><small>At year end only</small></span><strong>${gbp(row.distributionBridge+row.distributionReinvested)}</strong></div>`);
     arFinancialActions.innerHTML=actionRows.join('');
 
     arTotalCoreSale.textContent=gbp(row.totalCoreSale);
-    arCoreForSpending.textContent=gbp(row.fromCore);
+    document.getElementById('arCoreSpendingLabel').textContent=row.monthly?'For monthly spending':'Initial spending sale';
+    document.getElementById('arCoreExtraRow').classList.toggle('hidden',row.monthly||row.topupCore<=.005);
+    document.getElementById('arCoreExtra').textContent=gbp(row.topupCore);
+    arCoreForSpending.textContent=gbp(row.monthly?row.fromCore:row.plannedCore);
     arCoreForRefill.textContent=gbp(row.cashRefill);
     arCoreSaleTotalDetail.textContent=gbp(row.totalCoreSale);
     arFundSales.innerHTML='';
@@ -778,11 +439,11 @@
       fundDefs.forEach((fund,index)=>{
         const saleRow=document.createElement('div');
         saleRow.className='annual-sale-row';
-        saleRow.innerHTML=`<span class="annual-sale-dot" style="background:${colours[index%colours.length]}"></span><span class="annual-sale-name">${fund.name}</span><span class="annual-sale-value">${gbp(row.sales[index]||0)}</span>`;
+        saleRow.innerHTML=`<span class="annual-sale-dot" style="background:${colours[index%colours.length]}"></span><span class="annual-sale-name">${escapeRoadmap(fund.name)}${!row.monthly&&row.topupSales[index]>.005?'<small class="note"> · extra during year '+gbp(row.topupSales[index])+'</small>':''}</span><span class="annual-sale-value">${gbp(row.monthly?row.sales[index]:row.plannedSales[index])}</span>`;
         arFundSales.appendChild(saleRow);
       });
     }
-    arSalesExplanation.textContent=`Fund instructions follow the Strategy setting: ${saleMethodText(row.isGood)}. Total fund sales reconcile to ${gbp(row.totalCoreSale)}.`;
+    arSalesExplanation.textContent=row.monthly?`Sales follow the applicable monthly review rules. Total fund sales: ${gbp(row.totalCoreSale)}.`:`Initial sales (including any refill) total ${gbp(row.plannedCore+row.cashRefill)}; projected extra sales total ${gbp(row.topupCore)}. They follow the locked annual strategy: ${saleMethodText(row.isGood)}.`;
     drawRoadmapChart();
   }
 

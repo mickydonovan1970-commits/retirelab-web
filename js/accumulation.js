@@ -16,7 +16,12 @@ function accInputs(){return{
 }}
 window.captureAccumulationState=accInputs;
 function applyAccumulationState(state){
- if(!state)return;
+ if(!state){
+   if($('calculateAccumulation'))$('calculateAccumulation').checked=false;
+   accumulationResult=null;
+   renderAll();
+   return;
+ }
  if($('calculateAccumulation'))$('calculateAccumulation').checked=state.enabled!==false;
  [['accumulationCurrentAge','currentAge'],['accumulationRetirementAge','retirementAge'],['accumulationCurrentPot','currentPot'],['accumulationMonthlyContribution','monthlyContribution'],['accumulationContributionEndAge','contributionEndAge'],['retirementPotOverride','overridePot']].forEach(([id,key])=>{if($(id)&&state[key]!==undefined)$(id).value=state[key]});
  if($('accumulationIndexContributions'))$('accumulationIndexContributions').checked=!!state.indexContributions;
@@ -24,11 +29,10 @@ function applyAccumulationState(state){
  if(Array.isArray(state.funds)&&state.funds.length)accumulationFunds.splice(0,accumulationFunds.length,...state.funds.map(f=>({...f,allocation:Number(f.allocation)||0,ret:Number(f.ret)||0,vol:Math.max(0,Number(f.vol)||0),corr:Math.max(0,Math.min(.99,Number(f.corr)||.8))})));
  accumulationResult=state.result||null;
  renderAll();
- toggleEnabled();
 }
 window.applyAccumulationState=applyAccumulationState;
 window.getAccumulationResult=()=>accumulationResult;
-window.renderAccumulationCurrency=()=>{renderResults();applyHandoff();};
+window.renderAccumulationCurrency=()=>{renderResults();refreshHandoff();};
 
 function allocationTotal(){return accumulationFunds.reduce((s,f)=>s+Math.max(0,+f.allocation||0),0)}
 function renderFunds(){
@@ -86,7 +90,10 @@ function runProjection(){
  let m=baseMonthly;totalNominalContrib=initial;for(let y=0;y<years;y++){if(start+y<endAge){totalNominalContrib+=m*12;if(indexContrib)m*=1+inflMean}}
  const series=byYear.map((values,i)=>({age:Math.min(retire,start+i),p10:q(values,.1),median:q(values,.5),p90:q(values,.9)}));
  accumulationResult={p10:q(finals,.1),median:q(finals,.5),p90:q(finals,.9),series,totalContributed:totalNominalContrib};
- renderResults();applyHandoff();scheduleProjectSave?.();
+ renderResults();
+ if(enabled()&&$('useAccumulationMedian')?.checked)applyMedianHandoff();
+ else refreshHandoff();
+ scheduleProjectSave?.();
 }
 function renderResults(){
  const r=accumulationResult;$('accumulationP10').textContent=r?money(r.p10):'—';$('accumulationMedian').textContent=r?money(r.median):'—';$('accumulationP90').textContent=r?money(r.p90):'—';
@@ -104,12 +111,32 @@ function drawChart(){
  c.beginPath();data.forEach((d,i)=>i?c.lineTo(x(i),y(d.p90)):c.moveTo(x(i),y(d.p90)));for(let i=data.length-1;i>=0;i--)c.lineTo(x(i),y(data[i].p10));c.closePath();c.fillStyle='rgba(64,157,163,.12)';c.fill();line('p10','#527f85',1);line('p90','#527f85',1);line('median','#67c1c5',2.5);
  accumulationChartPoints=data.map((d,i)=>({x:x(i),y:y(d.median),d}));
 }
-function applyHandoff({syncRetirementAge=false}={}){
- const use=$('useAccumulationMedian')?.checked,median=accumulationResult?.median,override=num('retirementPotOverride');let value=use&&Number.isFinite(median)?median:override;
- if(use&&!Number.isFinite(median))value=override;
- if($('retirementPotOverride'))$('retirementPotOverride').disabled=!!use;
- $('retirementPotApplied').textContent=money(value);
- if($('sippTotal')&&value>=0){$('sippTotal').value=Math.round(value);if(syncRetirementAge&&$('accumulationRetirementAge')&&$('currentAge'))$('currentAge').value=$('accumulationRetirementAge').value;syncSippToCore?.()}
+// Passive UI refreshes (load, currency, tab, initialise) never write to the drawdown plan.
+function refreshHandoff(){
+ const use=enabled()&&$('useAccumulationMedian')?.checked;
+ const actual=num('sippTotal'),override=$('retirementPotOverride');
+ if(override){override.disabled=!!use;override.value=$('sippTotal')?.value??actual;}
+ $('retirementPotApplied').textContent=money(actual);
+ const button=$('applyAccumulationMedian');
+ if(button)button.disabled=!enabled()||!Number.isFinite(accumulationResult?.median);
+}
+window.refreshAccumulationHandoff=refreshHandoff;
+window.useManualRetirementPot=()=>{if($('useAccumulationMedian'))$('useAccumulationMedian').checked=false;};
+function applyMedianHandoff({syncRetirementAge=false}={}){
+ if(!enabled()||!Number.isFinite(accumulationResult?.median)){refreshHandoff();return;}
+ $('useAccumulationMedian').checked=true;
+ $('sippTotal').value=Math.max(0,Math.round(accumulationResult.median));
+ if(syncRetirementAge&&$('accumulationRetirementAge')&&$('currentAge'))$('currentAge').value=$('accumulationRetirementAge').value;
+ syncSippToCore();
+ refreshHandoff();
+}
+function applyManualHandoff(event){
+ const override=$('retirementPotOverride');
+ if(!override||override.disabled||override.value==='')return;
+ // A manual edit changes the same SIPP total as the Strategy field, not retirement age.
+ $('sippTotal').value=override.value;
+ syncSippToCore({type:event.type,target:$('sippTotal')});
+ scheduleProjectSave?.();
 }
 function toggleEnabled(){
  const on=enabled();
@@ -124,14 +151,18 @@ function toggleEnabled(){
    tab.setAttribute('aria-disabled',String(!on));
  }
  if(!on&&document.querySelector('.tabpanel[data-panel="accumulation"]')?.classList.contains('active'))openTab('dashboard');
- applyHandoff();
+ refreshHandoff();
  scheduleProjectSave?.();
 }
-function invalidate(){accumulationResult=null;renderResults();scheduleProjectSave?.()}
-function renderAll(){renderFunds();renderLibrary();renderResults();toggleEnabled();applyHandoff()}
+function invalidate(){accumulationResult=null;renderResults();refreshHandoff();scheduleProjectSave?.()}
+function renderAll(){renderFunds();renderLibrary();renderResults();toggleEnabled()}
 
 $('openAccumulationLibrary')?.addEventListener('click',()=>{$('accumulationFundLibrary').classList.remove('hidden');renderLibrary();$('accumulationFundLibrary').scrollIntoView({behavior:'smooth'})});$('closeAccumulationLibrary')?.addEventListener('click',()=>$('accumulationFundLibrary').classList.add('hidden'));$('accumulationLibrarySearch')?.addEventListener('input',renderLibrary);$('normaliseAccumulation')?.addEventListener('click',normalise);$('runAccumulation')?.addEventListener('click',runProjection);$('calculateAccumulation')?.addEventListener('change',toggleEnabled);
-$('calculateAccumulation')?.addEventListener('input',toggleEnabled);$('useAccumulationMedian')?.addEventListener('change',()=>{applyHandoff({syncRetirementAge:true});scheduleProjectSave?.()});$('retirementPotOverride')?.addEventListener('input',()=>{applyHandoff({syncRetirementAge:true});scheduleProjectSave?.()});
+$('calculateAccumulation')?.addEventListener('input',toggleEnabled);
+$('useAccumulationMedian')?.addEventListener('change',()=>{if($('useAccumulationMedian').checked)applyMedianHandoff({syncRetirementAge:true});else refreshHandoff();scheduleProjectSave?.()});
+$('applyAccumulationMedian')?.addEventListener('click',()=>{applyMedianHandoff({syncRetirementAge:true});scheduleProjectSave?.()});
+$('retirementPotOverride')?.addEventListener('input',applyManualHandoff);
+$('retirementPotOverride')?.addEventListener('change',applyManualHandoff);
 ['accumulationCurrentAge','accumulationRetirementAge','accumulationCurrentPot','accumulationMonthlyContribution','accumulationContributionEndAge','accumulationIndexContributions'].forEach(id=>$(id)?.addEventListener('input',invalidate));
 $('showAccumulationCustomFund')?.addEventListener('click',()=>$('accumulationFundBuilder').classList.remove('hidden'));$('cancelAccumulationFund')?.addEventListener('click',()=>$('accumulationFundBuilder').classList.add('hidden'));$('confirmAccumulationFund')?.addEventListener('click',()=>{const name=$('accumulationNewFundName').value.trim();if(!name){alert('Enter a fund name.');return}accumulationFunds.push({id:'acc-custom-'+Date.now(),name,allocation:0,ret:num('accumulationNewFundReturn'),vol:num('accumulationNewFundVolatility'),corr:.8,category:'Custom'});$('accumulationFundBuilder').classList.add('hidden');renderFunds();invalidate()});
 window.addEventListener('resize',()=>requestAnimationFrame(drawChart));

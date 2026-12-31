@@ -4,14 +4,14 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
-<title>RetireLab 7.2.0</title>
-<link href="css/style-1.css?v=7.2.0" rel="stylesheet"/>
-<link href="css/style-2.css?v=7.2.0" rel="stylesheet"/>
-<link href="css/style-3.css?v=7.2.0" rel="stylesheet"/>
-<link href="css/style-4.css?v=7.2.0" rel="stylesheet"/>
-<link href="css/style-5.css?v=7.2.0" rel="stylesheet"/><link href="css/annual-review.css?v=7.2.0" rel="stylesheet"/></head>
+<title>RetireLab 7.2.0a</title>
+<link href="css/style-1.css?v=7.2.0a" rel="stylesheet"/>
+<link href="css/style-2.css?v=7.2.0a" rel="stylesheet"/>
+<link href="css/style-3.css?v=7.2.0a" rel="stylesheet"/>
+<link href="css/style-4.css?v=7.2.0a" rel="stylesheet"/>
+<link href="css/style-5.css?v=7.2.0a" rel="stylesheet"/><link href="css/annual-review.css?v=7.2.0a" rel="stylesheet"/></head>
 <body>
-<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.2.0</p></header><nav aria-label="RetireLab sections" class="tabbar">
+<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.2.0a</p></header><nav aria-label="RetireLab sections" class="tabbar">
 <button class="tabbtn active" data-tab="dashboard" type="button">Dashboard</button>
 <button class="tabbtn" data-tab="income" type="button">Income</button>
 <button class="tabbtn" data-tab="expenditure" type="button">Expenditure</button>
@@ -237,8 +237,8 @@ The optimised expenditure is out of date because a material plan input has chang
 </section>
 <section class="card full retirement-handoff-card" id="retirementHandoffCard">
 <div class="retirement-handoff-phase"><span>Retirement begins</span><strong>MANAGE</strong></div>
-<div class="retirement-handoff-content"><div><h2>Retirement starting portfolio</h2><p class="note">Choose whether drawdown begins with the median accumulation result or a retirement pot you enter yourself.</p></div>
-<div class="retirement-handoff-controls"><label class="form-check form-switch"><input checked="" class="form-check-input" id="useAccumulationMedian" type="checkbox"/><span class="form-check-label">Use median pot from accumulation</span></label><div><label>Retirement starting pot</label><input id="retirementPotOverride" min="0" step="1000" type="number" value="210000"/></div><div class="retirement-handoff-value"><span>Applied to Strategy</span><strong id="retirementPotApplied">£210,000</strong></div></div></div>
+<div class="retirement-handoff-content"><div><h2>Retirement starting portfolio</h2><p class="note">The Strategy pot is preserved when loading a saved plan. Apply an accumulation estimate only when you want to use it.</p></div>
+<div class="retirement-handoff-controls"><label class="form-check form-switch"><input checked="" class="form-check-input" id="useAccumulationMedian" type="checkbox"/><span class="form-check-label">Use median pot from accumulation</span></label><div><label>Retirement starting pot</label><input id="retirementPotOverride" min="0" step="1000" type="number" value="210000"/></div><div class="retirement-handoff-value"><span>Applied to Strategy</span><strong id="retirementPotApplied">£210,000</strong><button class="ghost small" id="applyAccumulationMedian" type="button" disabled>Apply median estimate</button></div></div></div>
 </section><section class="card full" id="portfolioStructureCard">
 <h2>Portfolio structure</h2>
 <div class="portfolio-structure-grid">
@@ -792,7 +792,7 @@ It does not model tax, trading costs, fund fees separately, intra-year tax timin
 The CORE trigger uses completed market returns including distributions, excluding withdrawals. The Monte Carlo models monthly cash flows; the Roadmap and Annual Review model year-start funding.
 </p>
 </section></div></div></main>
-<script src="js/engine-and-ui.js?v=7.2.0"></script><script src="js/fund-library.js?v=7.2.0-jupiter-library"></script><script src="js/accumulation.js?v=7.2.0"></script><script src="js/diversification.js?v=7.2.0"></script>
+<script src="js/engine-and-ui.js?v=7.2.0a"></script><script src="js/fund-library.js?v=7.2.0a-jupiter-library"></script><script src="js/accumulation.js?v=7.2.0a"></script><script src="js/diversification.js?v=7.2.0a"></script>
 <div class="drawer-backdrop" id="fundBackdrop"></div>
 <aside aria-hidden="true" class="drawer" id="fundDrawer">
 <button class="close small" id="closeFundDrawer" type="button">Close</button>
@@ -815,14 +815,14 @@ The CORE trigger uses completed market returns including distributions, excludin
 <p class="note" id="drawerSources"></p>
 <div class="alert"><strong>Important:</strong> expected return is a forward-looking planning assumption, not the fund's historical return and not a promise of future performance.</div>
 </aside>
-<script src="js/fund-research.js?v=7.2.0"></script>
-<script src="js/quick-actions.js?v=7.2.0"></script>
-<script src="js/simulation-history.js?v=7.2.0"></script>
-<script src="js/comparison.js?v=7.2.0"></script>
-<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.2.0 · Distributions &amp; Annual Review</footer>
-<script src="js/projects-and-storage.js?v=7.2.0"></script>
-<script src="js/dashboard.js?v=7.2.0"></script>
-<script src="js/results-feedback.js?v=7.2.0"></script>
+<script src="js/fund-research.js?v=7.2.0a"></script>
+<script src="js/quick-actions.js?v=7.2.0a"></script>
+<script src="js/simulation-history.js?v=7.2.0a"></script>
+<script src="js/comparison.js?v=7.2.0a"></script>
+<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.2.0a · Distributions &amp; Annual Review</footer>
+<script src="js/projects-and-storage.js?v=7.2.0a"></script>
+<script src="js/dashboard.js?v=7.2.0a"></script>
+<script src="js/results-feedback.js?v=7.2.0a"></script>
 <div aria-hidden="true" class="chart-modal hidden" id="chartModal">
 <div class="chart-modal-panel">
 <div class="chart-modal-header">
@@ -835,6 +835,6 @@ The CORE trigger uses completed market returns including distributions, excludin
 <canvas height="720" id="expandedChart" width="1400"></canvas>
 </div>
 </div>
-<script src="js/interactive-charts.js?v=7.2.0"></script>
-<script src="js/annual-review.js?v=7.2.0"></script><script src="js/live-review.js?v=7.2.0"></script><script src="js/workflow-7.js?v=7.2.0"></script><script src="js/expenditure-optimiser.js?v=7.2.0"></script></body>
+<script src="js/interactive-charts.js?v=7.2.0a"></script>
+<script src="js/annual-review.js?v=7.2.0a"></script><script src="js/live-review.js?v=7.2.0a"></script><script src="js/workflow-7.js?v=7.2.0a"></script><script src="js/expenditure-optimiser.js?v=7.2.0a"></script></body>
 </html>

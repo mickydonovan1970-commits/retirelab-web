@@ -69,8 +69,9 @@ function applyPlanSnapshot(d){
       profile:f.profile||'custom'
     })));
   }
+  // Saved holding values are authoritative. Rendering must not resize them.
   renderFunds();
-  syncSippToCore();
+  refreshSippSummary();
   document.querySelector('#incomeTable tbody').innerHTML='';
   (d.incomes||[]).forEach(addIncomeRow);
   document.querySelector('#expenseTable tbody').innerHTML='';

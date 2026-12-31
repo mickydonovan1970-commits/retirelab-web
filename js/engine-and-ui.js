@@ -28,6 +28,8 @@ function buildCorrelationMatrix(){
  }));
 }
 let suggestedAllocation=null;
+// Retain exact CORE weights independently of rounded display fields.
+let coreWeights=new Map();
 const RETIRELAB_CURRENCIES={
  GBP:{code:'GBP',symbol:'£',locale:'en-GB'},
  USD:{code:'USD',symbol:'$',locale:'en-US'},
@@ -120,16 +122,23 @@ function renderDistributionSettings(){
    mode.value=d.enabled?'cash':'reinvest';frequency.value=d.frequency;
    const updateDisabled=()=>tr.querySelectorAll('input,.distribution-frequency').forEach(el=>el.disabled=mode.value!=='cash');
    updateDisabled();
-   tr.addEventListener('change',()=>{
+   const commitDistribution=event=>{
      f.distributionMode=mode.value;
      f.distributionYield=clamp(+tr.querySelector('.distribution-yield').value||0,0,100);
      f.distributionFrequency=frequency.value;
      f.distributionVariability=clamp(+tr.querySelector('.distribution-variability').value||0,0,100);
      const end=tr.querySelector('.distribution-end').value;f.distributionEndAge=end===''?null:clamp(+end,0,120);
-     tr.querySelector('.distribution-yield').value=f.distributionYield;
-     tr.querySelector('.distribution-variability').value=f.distributionVariability;
+     if(event.type==='change'){
+       tr.querySelector('.distribution-yield').value=f.distributionYield;
+       tr.querySelector('.distribution-variability').value=f.distributionVariability;
+     }
      updateDisabled();
      if(typeof scheduleProjectSave==='function')scheduleProjectSave();
+   };
+   // Commit directly on the controls, before any document-level UI refresh.
+   tr.querySelectorAll('input,select').forEach(el=>{
+     el.addEventListener('input',commitDistribution);
+     el.addEventListener('change',commitDistribution);
    });
    tbody.appendChild(tr);
  });
@@ -296,9 +305,10 @@ function bindFunds(){
    renderFunds();
  });
 }function updateFundDisplay(refreshInputs=true){
- const actualTotal=totalCore();
+ const actualTotal=totalCore(),core=targetCoreValue();
+ if(core>0)coreWeights=new Map(fundDefs.map(f=>[f,Math.max(0,+f.value||0)/core]));
+ else coreWeights=new Map(fundDefs.filter(f=>coreWeights.has(f)).map(f=>[f,coreWeights.get(f)]));
  if(refreshInputs){
-   const core=targetCoreValue();
    document.querySelectorAll('.fund-value').forEach((el,i)=>el.value=Math.round(fundDefs[i].value));
    document.querySelectorAll('.fund-pct').forEach((el,i)=>el.value=core>0?(100*fundDefs[i].value/core).toFixed(2):'0.00');
  }
@@ -978,40 +988,41 @@ function serialise(){return{
  funds:fundDefs,incomes:incomes(),expenses:expenses(),accumulation:window.captureAccumulationState?window.captureAccumulationState():null
 }}
 saveBtn.onclick=()=>{localStorage.setItem('retirelab-simple-v2',JSON.stringify(serialise()));alert('Saved on this device.')};
-loadBtn.onclick=()=>{const raw=localStorage.getItem('retirelab-simple-v2');if(!raw){alert('No saved v2 inputs found.');return}const d=JSON.parse(raw);Object.entries(d.basics||{}).forEach(([k,v])=>{const el=document.getElementById(k);if(el){if(el.type==='checkbox')el.checked=!!v;else el.value=v}});if(Array.isArray(d.funds)&&d.funds.length)fundDefs.splice(0,fundDefs.length,...d.funds);renderFunds();document.querySelector('#incomeTable tbody').innerHTML='';(d.incomes||[]).forEach(addIncomeRow);document.querySelector('#expenseTable tbody').innerHTML='';(d.expenses||[]).forEach(addExpenseRow);if(window.applyAccumulationState)window.applyAccumulationState(d.accumulation)};
+loadBtn.onclick=()=>{const raw=localStorage.getItem('retirelab-simple-v2');if(!raw){alert('No saved v2 inputs found.');return}applyPlanSnapshot(JSON.parse(raw));if(typeof scheduleProjectSave==='function')scheduleProjectSave()};
 resetBtn.onclick=()=>{if(confirm('Reset all inputs?')){localStorage.removeItem('retirelab-simple-v2');location.reload()}};
 function currentEnteredFundPercentages(){
- const inputs=[...document.querySelectorAll('.fund-pct')];
- if(inputs.length===fundDefs.length){
-   return inputs.map(el=>Math.max(0,+el.value||0)/100);
- }
+ // Use the previous valid CORE basis, not rounded input percentages or the new SIPP total.
+ if(fundDefs.every(f=>coreWeights.has(f)))return fundDefs.map(f=>coreWeights.get(f));
  const actualTotal=totalCore();
  if(actualTotal>0)return fundDefs.map(f=>f.value/actualTotal);
  return fundDefs.map(()=>1/fundDefs.length);
 }
-function syncSippToCore(){
+function refreshSippSummary(){
  const total=Math.max(0,+sippTotal.value||0);
- const cash=Math.max(0,+cashStart.value||0);
- if(cash>total)cashStart.value=total;
- const adjustedCash=Math.min(total,Math.max(0,+cashStart.value||0));
- const targetCore=Math.max(0,total-adjustedCash);
-
- // Fund percentages are the source of truth. Changing cash changes the
- // available CORE £ amount, not the user's chosen allocation.
- const pcts=currentEnteredFundPercentages();
- fundDefs.forEach((f,i)=>f.value=targetCore*pcts[i]);
-
+ const cash=Math.max(0,+cashStart.value||0),targetCore=targetCoreValue();
  calculatedCore.value=gbp(targetCore);
  const breakdown=document.getElementById('sippBreakdownMirror');
- if(breakdown){
-   breakdown.textContent=`Total SIPP ${gbp(total)} = CORE ${gbp(targetCore)} + cash ${gbp(adjustedCash)}.`;
- }
+ if(breakdown)breakdown.textContent=`Total SIPP ${gbp(total)} = CORE ${gbp(targetCore)} + cash ${gbp(cash)}.`;
+ if(window.refreshAccumulationHandoff)window.refreshAccumulationHandoff();
+}
+function syncSippToCore(event){
+ const total=Math.max(0,+sippTotal.value||0),cash=Math.max(0,+cashStart.value||0);
+ // Typing a new total often passes through an empty or temporarily too-small number.
+ // Wait for the committed value instead of clipping the existing cash bucket mid-edit.
+ if(event?.type==='input'&&(sippTotal.value===''||cashStart.value===''||cash>total))return;
+ if(cash>total)cashStart.value=total;
+ const targetCore=targetCoreValue(),pcts=currentEnteredFundPercentages();
+ fundDefs.forEach((f,i)=>f.value=targetCore*pcts[i]);
+ if(event?.target===sippTotal&&window.useManualRetirementPot)window.useManualRetirementPot();
  updateFundDisplay();
+ refreshSippSummary();
 }
 sippTotal.addEventListener('input',syncSippToCore);
+sippTotal.addEventListener('change',syncSippToCore);
 cashStart.addEventListener('input',syncSippToCore);
+cashStart.addEventListener('change',syncSippToCore);
 
-renderFunds();syncSippToCore();
+renderFunds();refreshSippSummary();
 addIncomeRow({name:'State Pension',amount:12000,basis:'commencement',start:67,end:'',index:2.5});
 addIncomeRow({name:'Other pension',amount:0,basis:'commencement',start:60,end:'',index:0});
 addExpenseRow({name:'New car',amount:25000,start:65,term:1,indexed:false});

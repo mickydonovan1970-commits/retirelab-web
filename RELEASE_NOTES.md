@@ -1,3 +1,14 @@
+# Release 7.2.0a — Saved strategy integrity
+
+- Fixed a stale accumulation override/median being automatically reapplied when a strategy or project is loaded, and during passive rendering or currency refresh.
+- Restoring the portfolio does not rescale holdings. SIPP and cash edits use unrounded CORE weights, including while the total is temporarily zero or too small during typing.
+- Added an explicit Apply median estimate control. An accumulation result can still be applied by selecting the median or running the enabled calculation with median selected. Direct manual pot edits do not change retirement age.
+- Commit payout treatment directly on input/change; show accumulation/no cash payouts explicitly for reinvested funds with a configured yield in saved comparison details.
+- Original storage key, saved historical results and simulation mathematics are unchanged. Rerun any comparisons affected by the earlier bug after reloading the intended strategy.
+- Validation: all JavaScript syntax checks and scripted regression tests passed, including exact £200,000 snapshot restoration despite a stale £190,000 accumulation override, preservation of weights during manual edits, currency refresh, explicit median handoff, no distributions after mode selection, unchanged history and repeatability across 500 seeded simulation paths. Browser UI testing was unavailable; these tests use the actual JS functions in a Node VM with simulated DOM controls.
+
+---
+
 # Release 7.2.0 — Distributions & Annual Review
 
 ## Distribution modelling

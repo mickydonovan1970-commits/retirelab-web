@@ -89,7 +89,7 @@ function strategyPortfolioDetail(record){
   const core=funds.reduce((sum,f)=>sum+Math.max(0,Number(f.value)||0),0);
   const total=core+cash;
   if(!funds.length)return `<p class="strategy-portfolio-note">Portfolio breakdown unavailable for this saved simulation.</p>`;
-  const allocations=[{name:'Starting SIPP cash',value:cash,reserve:false},...funds.map(f=>({name:f.name||'Unnamed fund',value:Math.max(0,Number(f.value)||0),reserve:!!f.defensiveReserve,distribution:f.distributionMode==='cash'?(f.distributionYield||0)+'% payout · '+(f.distributionFrequency||'quarterly'):''}))];
+  const allocations=[{name:'Starting SIPP cash',value:cash,reserve:false},...funds.map(f=>({name:f.name||'Unnamed fund',value:Math.max(0,Number(f.value)||0),reserve:!!f.defensiveReserve,distribution:f.distributionMode==='cash'?(f.distributionYield||0)+'% payout · '+(f.distributionFrequency||'quarterly'):(f.distributionMode==='reinvest'&&Number(f.distributionYield)>0?'Reinvest / accumulation · no cash payouts':'')}))];
   const rows=allocations.map(f=>{
     const percent=total>0?f.value/total*100:0;
     return `<tr><td>${escapeSimulationText(f.name)}${f.reserve?' <span class="reserve-marker">Defensive reserve</span>':''}${f.distribution?'<small class="assumption-fund-meta">'+escapeSimulationText(f.distribution)+'</small>':''}</td><td>${percent.toFixed(1)}%</td><td>${gbp(f.value)}</td></tr>`;
@@ -180,7 +180,7 @@ function loadSimulationRecord(record){
       fundDefs.splice(0,fundDefs.length,...data.funds.map(fund=>({...fund})));
     }
     renderFunds();
-    syncSippToCore();
+    refreshSippSummary();
     restoreRows('#incomeTable',data.incomes,addIncomeRow);
     restoreRows('#expenseTable',data.expenses,addExpenseRow);
   }

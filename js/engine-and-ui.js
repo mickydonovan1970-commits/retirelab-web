@@ -22,6 +22,34 @@ function distributionPayout(settings,openingValue,grossValue,shock,age,month){
  const variability=Math.max(0,1+settings.variability*shock);
  return Math.min(Math.max(0,grossValue),Math.max(0,openingValue*settings.yield/settings.payments*variability));
 }
+
+// Temporary current-year distribution income, separate from the strategic reserve.
+// Only received distributions can fund spending. Unspent amounts are swept at year end.
+function distributionSurplusPolicy(){return document.getElementById('distributionSurplusPolicy')?.value==='reinvest'?'reinvest':'bridge'}
+function createDistributionLedger(n){return {total:0,balances:Array(n).fill(0)}}
+function recordDistribution(ledger,index,amount){if(amount>0){ledger.total+=amount;ledger.balances[index]+=amount}}
+function useDistributionIncome(ledger,requested){
+ const used=Math.min(ledger.total,Math.max(0,requested));
+ if(used>0){
+  const remaining=ledger.total-used,ratio=remaining/ledger.total;
+  ledger.balances=ledger.balances.map(v=>v*ratio);ledger.total=remaining;
+ }
+ return used;
+}
+function routeDistributionIncome(ledger,need,externalSurplus,arrears){
+ const used=useDistributionIncome(ledger,need);
+ const fromExternal=Math.min(externalSurplus,arrears);
+ arrears-=fromExternal;
+ const fromDistribution=useDistributionIncome(ledger,arrears);
+ return {used,shortfall:Math.max(0,need-used),cashSurplus:externalSurplus-fromExternal,arrears:arrears-fromDistribution,arrearsFromDistributions:fromDistribution};
+}
+function settleDistributionIncome(ledger,funds,policy){
+ const amount=ledger.total;
+ if(policy==='reinvest')ledger.balances.forEach((v,i)=>{funds[i]+=v});
+ ledger.total=0;ledger.balances.fill(0);
+ return {bridge:policy==='reinvest'?0:amount,reinvested:policy==='reinvest'?amount:0};
+}
+
 function buildCorrelationMatrix(){
  const n=fundDefs.length;
  return Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>{
@@ -115,7 +143,7 @@ function renderDistributionSettings(){
  fundDefs.forEach((f,i)=>{
    const d=distributionSettings(f),tr=document.createElement('tr');
    tr.innerHTML=`<td><strong>${esc(f.name)}</strong></td>
-   <td><select class="distribution-mode" aria-label="Distribution treatment for ${esc(f.name)}"><option value="reinvest">Reinvest / accumulation</option><option value="cash">Pay into Bridge Cash</option></select></td>
+   <td><select class="distribution-mode" aria-label="Distribution treatment for ${esc(f.name)}"><option value="reinvest">Reinvest / accumulation</option><option value="cash">Fund living expenses first</option></select></td>
    <td><input class="distribution-yield" aria-label="Annual distribution yield" type="number" min="0" max="100" step=".1" value="${d.yield*100}"></td>
    <td><select class="distribution-frequency" aria-label="Payment frequency"><option value="weekly">Weekly (modelled monthly)</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annually</option></select></td>
    <td><input class="distribution-variability" aria-label="Relative payout variability percentage" type="number" min="0" max="100" step="1" value="${d.variability*100}"></td>
@@ -421,7 +449,7 @@ function getInputs(){return{
  sims:+simCount.value,seed:+seed.value||1,inflMean:+inflMean.value/100,inflVol:+inflVol.value/100,
  sippTotal:+sippTotal.value||0,cashStart:+cashStart.value||0,cashRate:+cashRate.value/100,trigger:+cashTrigger.value/100,
  reviewFrequency:reviewFrequency.value,badYearRule:badYearRule.value,goodYearRule:goodYearRule.value,
- saleMethod:saleMethod.value,weakPriorityEnabled:priorityModeEnabled(false),strongPriorityEnabled:priorityModeEnabled(true),
+ distributionSurplusPolicy:distributionSurplusPolicy(),saleMethod:saleMethod.value,weakPriorityEnabled:priorityModeEnabled(false),strongPriorityEnabled:priorityModeEnabled(true),
  cashTargetMode:cashTargetMode.value,cashTargetValue:+cashTargetValue.value||0,
  cashRefillEnabled:cashRefillEnabled.checked,
  cashRefillMaxMode:cashRefillMaxMode.value,cashRefillMaxValue:+cashRefillMaxValue.value||0,
@@ -522,6 +550,7 @@ function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPat
  for(let s=0;s<sims;s++){
   let funds=weights.map(w=>core0*w),cash=cash0,inflIndex=1,aliveSuccess=true,aliveEnd=true,objectiveRecorded=false,cumulativeUnfunded=0;
   let initialYearPayouts=0,initialYearNeed=0,initialYearCovered=0;
+  const distributionLedger=trackDistributions?createDistributionLedger(n):null;
   const incomeStartFactors=inp.incomes.map(()=>null);
   let reviewStartCore=core0,reviewReturnFactor=1,goodYearCoreBudget=0,currentGood=false;
   const rollingReturnFactors=[],rollingCoreStarts=[];
@@ -570,6 +599,7 @@ function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPat
     const opening=funds[i],gross=opening*(1+r);
     const payout=trackDistributions?distributionPayout(distributions[i],opening,gross,cz[i],age-1e-7,m):0;
     funds[i]=gross-payout;paidDistribution+=payout;
+    if(payout>0)recordDistribution(distributionLedger,i,payout);
    }
    const coreAfterReturn=funds.reduce((a,b)=>a+b,0);
    // Chain market returns independent of sales and cash distributions. A payout
@@ -594,10 +624,13 @@ function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPat
    let large=0;
    inp.expenses.forEach(e=>{const startM=Math.round((e.start-inp.currentAge)*12),termM=Math.max(1,Math.round(e.term*12));if(m>=startM&&m<startM+termM){const pay=e.term<=1?(m===startM?e.amount:0):e.amount/termM;large+=pay*(e.indexed?inflIndex:1)}});
    const grossNeed=Math.max(0,need+large-inc);
-   if(m<=12&&trackDistributions){initialYearPayouts+=paidDistribution;initialYearNeed+=grossNeed;initialYearCovered+=Math.min(grossNeed,paidDistribution);}
-   let shortfall=Math.max(0,need+large-inc-paidDistribution);
-   let surplus=Math.max(0,inc+paidDistribution-need-large);
-   if(surplus>0&&cumulativeUnfunded>0){
+   let shortfall=grossNeed;
+   let surplus=Math.max(0,inc-need-large);
+   if(trackDistributions){
+     const routed=routeDistributionIncome(distributionLedger,grossNeed,surplus,cumulativeUnfunded);
+     shortfall=routed.shortfall;surplus=routed.cashSurplus;cumulativeUnfunded=routed.arrears;
+     if(m<=12){initialYearPayouts+=paidDistribution;initialYearNeed+=grossNeed;initialYearCovered+=routed.used;}
+   }else if(surplus>0&&cumulativeUnfunded>0){
      const arrearsPaid=Math.min(surplus,cumulativeUnfunded);
      cumulativeUnfunded-=arrearsPaid;
      surplus-=arrearsPaid;
@@ -625,7 +658,10 @@ function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPat
     }
    }
    if(shortfall>0.01)cumulativeUnfunded+=shortfall;
-   const total=funds.reduce((a,b)=>a+b,0)+cash;
+   if(trackDistributions&&(m%12===0||m===months)){
+     cash+=settleDistributionIncome(distributionLedger,funds,inp.distributionSurplusPolicy).bridge;
+   }
+   const total=funds.reduce((a,b)=>a+b,0)+cash+(distributionLedger?.total||0);
    const planBalance=total-cumulativeUnfunded;
    if(!objectiveRecorded&&m>=objectiveMonth){const ov=planBalance;objectiveValues.push(ov);if(ov>=inp.objectiveTarget)objectiveMet++;objectiveRecorded=true;}
    if(shortfall>0.01||total<=0){if(m<=sMonth)aliveSuccess=false;aliveEnd=false}
@@ -1043,7 +1079,7 @@ applySuggested.onclick=()=>{
  updateFundDisplay();
 };
 function serialise(){return{
- basics:{currentAge:currentAge.value,endAge:endAge.value,objectiveAge:objectiveAge.value,objectiveTarget:objectiveTarget.value,annualSpending:annualSpending.value,spendingIndex:spendingIndex.value,expenditureMode:(document.getElementById('expenditureMode')?.value||document.querySelector('input[name="expenditureMode"]:checked')?.value||'manual'),expenditureSuccessTarget:(document.getElementById('expenditureSuccessTarget')?.value||'95'),simCount:simCount.value,seed:seed.value,inflMean:inflMean.value,inflVol:inflVol.value,sippTotal:sippTotal.value,cashStart:cashStart.value,cashRate:cashRate.value,cashTrigger:cashTrigger.value,reviewFrequency:reviewFrequency.value,badYearRule:badYearRule.value,goodYearRule:goodYearRule.value,saleMethod:saleMethod.value,weakPriorityEnabled:priorityModeEnabled(false),strongPriorityEnabled:priorityModeEnabled(true),
+ basics:{currentAge:currentAge.value,endAge:endAge.value,objectiveAge:objectiveAge.value,objectiveTarget:objectiveTarget.value,annualSpending:annualSpending.value,spendingIndex:spendingIndex.value,expenditureMode:(document.getElementById('expenditureMode')?.value||document.querySelector('input[name="expenditureMode"]:checked')?.value||'manual'),expenditureSuccessTarget:(document.getElementById('expenditureSuccessTarget')?.value||'95'),simCount:simCount.value,seed:seed.value,inflMean:inflMean.value,inflVol:inflVol.value,sippTotal:sippTotal.value,cashStart:cashStart.value,cashRate:cashRate.value,cashTrigger:cashTrigger.value,reviewFrequency:reviewFrequency.value,badYearRule:badYearRule.value,goodYearRule:goodYearRule.value,saleMethod:saleMethod.value,distributionSurplusPolicy:distributionSurplusPolicy(),weakPriorityEnabled:priorityModeEnabled(false),strongPriorityEnabled:priorityModeEnabled(true),
  cashTargetMode:cashTargetMode.value,cashTargetValue:cashTargetValue.value,cashRefillEnabled:cashRefillEnabled.checked,
  cashRefillMaxMode:cashRefillMaxMode.value,cashRefillMaxValue:cashRefillMaxValue.value,
  cashFloorMode:cashFloorMode.value,cashFloor:cashFloor.value},

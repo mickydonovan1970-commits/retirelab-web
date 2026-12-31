@@ -203,6 +203,76 @@
   }
   window.retireLabAnnualFunding=calculateAnnualFunding;
 
+  // Distribution-funded plans use monthly receipts and withdrawals, never anticipated payouts.
+  // Annual returns are smoothed over 12 months; fund sales follow the annual review decision.
+  function calculateDistributionYear(inp,openingFunds,openingCash,spend,income,priorReturn,priorGain,priorReviewCore,targetWeights,openingUnfunded,age,mode,fundReturns,configs){
+    const funds=openingFunds.slice(),sales=funds.map(()=>0),ledger=createDistributionLedger(funds.length),months=[];
+    let cash=openingCash,arrears=openingUnfunded,fromCash=0,fromCore=0,cashRefill=0,unfunded=0,surplus=0;
+    let distributions=0,distributionsUsed=0,distributionArrears=0,annualGain=0,cashInterest=0,returnFactor=1,withdrawal=0;
+    const sum=xs=>xs.reduce((a,b)=>a+b,0);
+    const isGood=priorReturn>inp.trigger,groups=(isGood?inp.strongPriorityEnabled:inp.weakPriorityEnabled)?salePriorityGroups(isGood):null;
+    let budget=isGood?(inp.goodYearRule==='trigger_amount'?Math.max(0,inp.trigger*priorReviewCore):inp.goodYearRule==='actual_gain'?Math.max(0,priorGain):Infinity):0;
+    const takeCore=(request,defensive=false)=>{
+      const before=funds.slice();
+      const taken=defensive?withdrawFromDefensiveReserve(funds,request):withdrawForMarketYear(funds,request,inp,targetWeights,isGood,groups);
+      before.forEach((b,i)=>sales[i]+=b-funds[i]);
+      return taken;
+    };
+    const cashTarget=bridgeCashTarget(inp,sum(funds)+cash),floor=bridgeCashFloor(inp,sum(funds)+cash);
+    if(isGood&&inp.cashRefillEnabled){
+      cashRefill=takeCore(Math.min(Math.max(0,cashTarget-cash),bridgeCashRefillCap(inp,sum(funds)),budget));
+      cash+=cashRefill;budget=Math.max(0,budget-cashRefill);
+    }
+    const fundedCash=cash,fundedCore=sum(funds);
+    const growth=fundReturns.map(r=>Math.pow(1+r,1/12));
+    const shocks=fundReturns.map((r,i)=>{
+      const vol=Math.max(0,+fundDefs[i].vol||0)/100;
+      return vol>0&&mode==='example'?(Math.log1p(r)-(fundDefs[i].ret/100-.5*vol*vol))/vol:0;
+    });
+    for(let m=1;m<=12;m++){
+      const before=sum(funds);let paid=0;
+      funds.forEach((v,i)=>{
+        const gross=v*growth[i],payout=distributionPayout(configs[i],v,gross,shocks[i],age,m);
+        funds[i]=gross-payout;annualGain+=gross-v;paid+=payout;recordDistribution(ledger,i,payout);
+      });
+      distributions+=paid;
+      returnFactor*=before>0?(sum(funds)+paid)/before:1;
+      const interest=cash*(Math.pow(1+inp.cashRate,1/12)-1);cash+=interest;cashInterest+=interest;
+      // Planned annual large expenses fall in the first month; subsequent receipts cannot fund them retroactively.
+      const cost=spend.normal/12+(m===1?spend.large:0),external=income/12;
+      const routed=routeDistributionIncome(ledger,Math.max(0,cost-external),Math.max(0,external-cost),arrears);
+      arrears=routed.arrears;distributionArrears+=routed.arrearsFromDistributions;distributionsUsed+=routed.used;
+      cash+=routed.cashSurplus;surplus+=routed.cashSurplus;withdrawal+=routed.shortfall;
+      let need=routed.shortfall,monthCash=0,monthCore=0;
+      const spendCore=(request,defensive=false)=>{const t=takeCore(request,defensive);monthCore+=t;need=Math.max(0,need-t);return t};
+      const spendCash=minimum=>{const t=Math.min(need,Math.max(0,cash-minimum));cash-=t;monthCash+=t;need=Math.max(0,need-t)};
+      if(isGood){
+        budget=Math.max(0,budget-spendCore(Math.min(need,budget)));
+        spendCash(bridgeCashFloor(inp,sum(funds)+cash));
+        if(need>0)spendCore(need);
+      }else if(inp.badYearRule==='core_first'){
+        spendCore(need);spendCash(0);
+      }else{
+        spendCash(0);
+        if(need>0&&inp.badYearRule==='cash_defensive'&&!inp.weakPriorityEnabled)spendCore(need,true);
+        if(need>0)spendCore(need);
+      }
+      fromCash+=monthCash;fromCore+=monthCore;
+      if(need>.01){unfunded+=need;arrears+=need;}
+      months.push({month:m,paid,used:routed.used,fromCash:monthCash,fromCore:monthCore,unfunded:need,available:ledger.total});
+    }
+    const settled=settleDistributionIncome(ledger,funds,inp.distributionSurplusPolicy);cash+=settled.bridge;
+    const closingCore=sum(funds);
+    return {funds,cash,age,staged:true,normal:spend.normal,large:spend.large,totalSpend:spend.total,income,withdrawal,
+      openingCash,openingCore:sum(openingFunds),openingPortfolio:openingCash+sum(openingFunds),
+      fundedCash,fundedCore,fundedPortfolio:fundedCash+fundedCore,fromCash,fromCore,cashRefill,totalCoreSale:fromCore+cashRefill,cashTarget,cashFloor:floor,
+      unfunded,sales,priorReturn,priorGain,isGood,closingCash:cash,closingCore,closingPortfolio:cash+closingCore,openingUnfunded,
+      cumulativeUnfunded:arrears,planBalance:cash+closingCore-arrears,surplus,annualGain,cashInterest,distributions,distributionsUsed,
+      distributionArrears,distributionBridge:settled.bridge,distributionReinvested:settled.reinvested,months,
+      coreBeforeReturn:fundedCore,annualReturn:returnFactor-1,portfolioReturn:returnFactor-1,fundReturns,mode};
+  }
+  window.retireLabDistributionYear=calculateDistributionYear;
+
   function buildRoadmap(mode='median',example=1,anchor=null){
     const inp=getInputs();
     const start=anchor?anchor.age:Math.ceil(inp.currentAge);
@@ -219,6 +289,7 @@
     let priorReviewCore=anchor?anchor.priorCore:startingCore;
     const incomeStartFactors=inp.incomes.map(x=>anchor&&x.start<start?Math.pow(1+inp.inflMean,Math.max(0,x.start-inp.currentAge)):null);
     const distributionConfigs=fundDefs.map(distributionSettings);
+    const staged=distributionConfigs.some(d=>d.enabled&&d.yield>0);
     const rng=mulberry32(((inp.seed||1)+(Math.max(1,example)-1)*100003+620000)>>>0);
     const rows=[];
     let cumulativeUnfunded=0;
@@ -235,30 +306,27 @@
         spend.total=spend.normal+spend.large;
       }
       const openingUnfunded=cumulativeUnfunded;
+      if(staged){
+        const fundReturns=yearlyFundReturns(mode,rng);
+        const result=calculateDistributionYear(inp,funds,cash,spend,income,priorReturn,priorGain,priorReviewCore,targetWeights,cumulativeUnfunded,age,mode,fundReturns,distributionConfigs);
+        funds=result.funds;cash=result.cash;cumulativeUnfunded=result.cumulativeUnfunded;
+        const {funds:unusedFunds,cash:unusedCash,...row}=result;
+        row.example=example;
+        row.inflationRate=mode==='median'?inp.inflMean:clampLocal(inp.inflMean+inp.inflVol*randn(rng),-.02,.15);
+        rows.push(row);
+        priorReturn=row.annualReturn;priorGain=Math.max(0,priorReturn*row.coreBeforeReturn);priorReviewCore=row.coreBeforeReturn;
+        inflationIndex*=1+row.inflationRate;
+        continue;
+      }
       const funding=calculateAnnualFunding(inp,funds,cash,spend,income,priorReturn,priorGain,priorReviewCore,targetWeights,cumulativeUnfunded);
       funds=funding.funds;cash=funding.cash;cumulativeUnfunded=funding.cumulativeUnfunded;
       const {fromCash,fromCore,cashRefill,sales,floor,unfunded,surplus,isGood}=funding;
       const coreBeforeReturn=funds.reduce((sum,value)=>sum+value,0);
       const fundReturns=yearlyFundReturns(mode,rng);
-      let distributions=0;
+      const distributions=0;
       let annualGain=0;
       funds=funds.map((value,index)=>{
-        const gross=value*(1+fundReturns[index]);
-        annualGain+=gross-value;
-        const config=distributionConfigs[index];
-        if(!config.enabled||config.yield<=0||age>=config.endAge)return gross;
-        // Annual roadmap: spread the sampled annual return smoothly through
-        // the year; actual periodic cash is banked for next year's funding.
-        const vol=Math.max(0,+fundDefs[index].vol||0)/100;
-        const shock=vol>0&&mode==='example'?(Math.log1p(fundReturns[index])-(fundDefs[index].ret/100-.5*vol*vol))/vol:0;
-        let remaining=value;
-        const growth=Math.pow(1+fundReturns[index],1/12);
-        for(let m=1;m<=12;m++){
-          const grossMonth=remaining*growth;
-          const payout=distributionPayout(config,remaining,grossMonth,shock,age,m);
-          remaining=grossMonth-payout;distributions+=payout;
-        }
-        return remaining;
+        const gross=value*(1+fundReturns[index]);annualGain+=gross-value;return gross;
       });
       const cashBeforeInterest=cash;
       cash*=1+inp.cashRate;
@@ -511,7 +579,20 @@
     }
   }
 
+  function setDistributionRoadmapLabels(staged){
+    document.getElementById('arDistributionFundingRow').classList.toggle('hidden',!staged);
+    document.getElementById('arWithdrawalLabel').textContent=staged?'Remaining funding from CORE / cash':'From portfolio';
+    document.getElementById('arActionsTitle').textContent=staged?'Financial actions during the year':'Year Start Financial Actions';
+    document.getElementById('arActionsIntro').textContent=staged?'Projected monthly withdrawals, with the sale policy set at the annual review.':'Actions required after the preceding year’s CORE return is known.';
+    document.getElementById('arSalesTitle').textContent=staged?'Projected CORE sales during year':'Execute CORE sales';
+    document.getElementById('arOpeningHeader').textContent=staged?'After initial refill':'After annual funding';
+    document.getElementById('arMovementHeader').textContent=staged?'Movement during year':'Growth during year';
+    arPortfolioExplanation.textContent=staged?'Spending leaves as it is funded. Opening balances are after any initial refill, not after a full year of spending. Only unused year-end distributions are moved or reinvested; the closing Bridge Cash and CORE carry forward.':'This year’s spending has already left the investment model. The remaining Bridge Cash and CORE balances are carried forward to the next review.';
+    document.getElementById('arMonthlyFunding').classList.add('hidden');
+  }
+
   function resetRoadmapDisplay(age){
+    setDistributionRoadmapLabels(false);
     const inp=getInputs();
     const inflation=Math.pow(1+inp.inflMean,Math.max(0,age-inp.currentAge));
     const spend=spendingForYear(inp,age,inflation);
@@ -581,7 +662,9 @@
     arLargeSpend.textContent=gbp(row.large);
     arTotalSpend.textContent=gbp(row.totalSpend);
     arIncome.textContent=gbp(row.income);
+    setDistributionRoadmapLabels(!!row.staged);
     arWithdrawal.textContent=gbp(row.withdrawal);
+    document.getElementById('arDistributionFunding').textContent=gbp(row.distributionsUsed||0);
     arPortfolio.textContent=gbp(row.fundedPortfolio);
     arCash.textContent=gbp(row.fundedCash);
     arCore.textContent=gbp(row.fundedCore);
@@ -604,15 +687,17 @@
     const cashChange=row.closingCash-row.fundedCash;
     const coreChange=row.closingCore-row.fundedCore;
     arPortfolioMovement.innerHTML=movementLines([
-      {label:'Investment & cash return',value:row.annualGain+row.cashInterest}
+      {label:'Investment & cash return',value:row.annualGain+row.cashInterest},
+      ...(row.staged?[{label:'Payouts used for spending',value:-row.distributionsUsed},{label:'Payouts used for arrears',value:-row.distributionArrears},{label:'Portfolio withdrawals',value:-(row.fromCore+row.fromCash)},{label:'Other income surplus',value:row.surplus}]:[])
     ]);
     arCashMovement.innerHTML=movementLines([
       {label:'Cash interest',value:row.cashInterest},
-      {label:'Fund distributions received',value:row.distributions||0}
+      ...(row.staged?[{label:'Spending withdrawals',value:-row.fromCash},{label:'Other income surplus',value:row.surplus},{label:'Unused payouts at year end',value:row.distributionBridge}]:[{label:'Fund distributions received',value:row.distributions||0}])
     ]);
     arCoreMovement.innerHTML=movementLines([
       {label:'Investment return',value:row.annualGain},
-      {label:'Distributions to Bridge Cash',value:-(row.distributions||0)}
+      {label:'Distributions paid out',value:-(row.distributions||0)},
+      ...(row.staged?[{label:'Sales for spending',value:-row.fromCore},{label:'Surplus payouts reinvested',value:row.distributionReinvested}]:[])
     ]);
     renderChange(arPortfolioChange,portfolioChange,row.fundedPortfolio);
     renderChange(arCashChange,cashChange,row.fundedCash);
@@ -636,7 +721,16 @@
 
     arPlanExplanation.textContent=`Gross withdrawal is planned expenditure of ${gbp(row.totalSpend)} less guaranteed income of ${gbp(row.income)}. Once funded, that money leaves the investment model. Figures are gross, before tax.`;
     const dNote=document.getElementById('arDistributionNote');
-    if(dNote){dNote.classList.toggle('hidden',!(row.distributions>.005));dNote.textContent='Projected fund distributions of '+gbp(row.distributions)+" are collected in Bridge Cash during this year, available for next year's annual funding. They are part of total return, not guaranteed income.";}
+    if(row.staged)arPlanExplanation.textContent='Payouts offset the monthly need after other income; only the residual is withdrawn from Bridge Cash or CORE. Large expenditures are modelled in month 1 of their scheduled year. All figures are gross, before tax.';
+    if(dNote){
+      dNote.classList.toggle('hidden',!row.staged);
+      dNote.textContent=row.staged?'Projected payouts: '+gbp(row.distributions)+' received · '+gbp(row.distributionsUsed)+' used for expenditure'+(row.distributionArrears>.005?' · '+gbp(row.distributionArrears)+' used for arrears':'')+' · '+gbp(row.distributionBridge+row.distributionReinvested)+' unused at year end ('+(getInputs().distributionSurplusPolicy==='reinvest'?'reinvested':'added to Bridge Cash')+'). Payouts are not guaranteed.':'';
+    }
+    if(row.staged){
+      const detail=document.getElementById('arMonthlyFunding');
+      detail.classList.remove('hidden');
+      document.getElementById('arMonthlyFundingRows').innerHTML=row.months.map(m=>`<tr><td>${m.month}</td><td>${gbp(m.paid)}</td><td>${gbp(m.used)}</td><td>${gbp(m.fromCash)}</td><td>${gbp(m.fromCore)}</td><td>${gbp(m.available)}</td><td>${gbp(m.unfunded)}</td></tr>`).join('');
+    }
     const triggerText=`${(getInputs().trigger*100).toFixed(1)}%`;
     const classification=row.isGood?'above':'at or below';
     let actionText=`The preceding CORE return is ${pct(row.priorReturn)}, ${classification} the ${triggerText} trigger. `;
@@ -650,7 +744,8 @@
       :(row.isGood?(row.cashRefill>.005?'Strong year · refill Bridge Cash':'Strong year'):'Weak year · protect CORE where possible');
 
     const actionRows=[];
-    actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Fund annual spending</b><small>${gbp(row.fromCash)} from Bridge Cash and ${gbp(row.fromCore)} from CORE</small></span><strong>${gbp(row.withdrawal)}</strong></div>`);
+    if(row.staged)actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Use fund payouts as received</b><small>Before drawing on Bridge Cash or CORE</small></span><strong>${gbp(row.distributionsUsed)}</strong></div>`);
+    actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>${row.staged?'Fund remaining needs as they arise':'Fund annual spending'}</b><small>${gbp(row.fromCash)} from Bridge Cash and ${gbp(row.fromCore)} from CORE</small></span><strong>${gbp(row.fromCash+row.fromCore)}</strong></div>`);
     if(row.cashRefill>.005){
       actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Refill Bridge Cash</b><small>Target ${gbp(row.cashTarget)} · post-refill balance ${gbp(row.fundedCash)}</small></span><strong>${gbp(row.cashRefill)}</strong></div>`);
     }else if(row.isGood&&getInputs().cashRefillEnabled){
@@ -662,7 +757,9 @@
     if(row.unfunded>.005){
       actionRows.push(`<div class="roadmap-action-row roadmap-action-shortfall"><span class="roadmap-action-check">!</span><span><b>Unable to fund expenditure</b><small>Cumulative unfunded balance ${gbp(row.cumulativeUnfunded)}</small></span><strong>−${gbp(row.unfunded)}</strong></div>`);
     }
-    actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Leave remaining CORE invested</b><small>Continue with the selected target allocation</small></span><strong>${gbp(row.fundedCore)}</strong></div>`);
+    if(row.staged){
+      if(row.distributionBridge+row.distributionReinvested>.005)actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>${row.distributionReinvested>.005?'Reinvest unused payouts':'Add unused payouts to Bridge Cash'}</b><small>At year end only</small></span><strong>${gbp(row.distributionBridge+row.distributionReinvested)}</strong></div>`);
+    }else actionRows.push(`<div class="roadmap-action-row"><span class="roadmap-action-check">✓</span><span><b>Leave remaining CORE invested</b><small>Continue with the selected target allocation</small></span><strong>${gbp(row.fundedCore)}</strong></div>`);
     arFinancialActions.innerHTML=actionRows.join('');
 
     arTotalCoreSale.textContent=gbp(row.totalCoreSale);

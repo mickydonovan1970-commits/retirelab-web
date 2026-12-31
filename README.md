@@ -1,4 +1,4 @@
-# RetireLab 7.2.1
+# RetireLab 7.2.2
 
 Retirement Decision Laboratory — distribution-aware planning and annual reviews.
 
@@ -6,6 +6,13 @@ Retirement Decision Laboratory — distribution-aware planning and annual review
 Unzip this package and copy its **contents** into the existing retirelab-web repository, replacing matching files. Keep index.html in the root and preserve the css/ and js/ folders. Commit and push with GitHub Desktop. Refresh the deployed site after GitHub Pages finishes.
 
 Existing local projects and simulation histories use the same storage key. Export important projects before upgrading. Confirmed annual reviews are stored with the project, not sent to a service.
+
+## 7.2.2 — Distribution-funded spending
+- Assumptions → Fund distributions: choose **Fund living expenses first** for each distributing fund. Payouts are part of total return, not additional growth.
+- Strategy → Fund distribution income: choose whether unused year-end distributions refill Bridge Cash or are reinvested in the paying funds. Payments fund current spending and planned expenditure after other income, before existing cash/CORE sales. Unused received payments can fund later months of the same year.
+- Roadmaps with payout-enabled funds show the payout-funded portion, remaining funding requirement, projected in-year CORE sales, and an expandable monthly funding breakdown. No future payouts counted as money already received. The annual trigger and sale priorities continue to govern residual funding. Roadmap returns are smoothed within the year; the planned annual large expenditure is placed in month 1.
+- Accumulating-only plans keep their full annual prefunding Roadmap and unchanged Monte Carlo calculations. Live Annual Review still offers full-year prefunding without assuming future payouts; the alternative staged roadmap is explicitly separate.
+- Saved projects and simulations retain their settings and historic outputs. Rerun distribution scenarios to compare the revised timing.
 
 ## 7.2.1 — Sale priorities and income fund library
 - Compare Strategies: fund percentages now use CORE (excluding starting cash), with separate CORE and SIPP totals.

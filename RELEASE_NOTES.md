@@ -1,3 +1,18 @@
+# Release 7.2.2 — Distribution-funded spending
+
+## Funding policy
+- Paid distributions are included in total returns and deducted from paying funds. Cash flows apply other income first, then actual distribution receipts, then the existing Bridge Cash / CORE withdrawal rules. Periodic receipts not immediately needed are available for subsequent months of the same retirement year, without interest. They are not part of the strategic reserve.
+- Remaining distribution income at year end (or the final partial simulation year) is either added to Bridge Cash or reinvested in the funds that paid it, in proportion to remaining attributed receipts. Actual payouts may vary; no future payments are advanced. Historic plans default to year-end surplus to Bridge Cash; their existing per-fund payout/accumulation treatment is preserved.
+- The simulation includes received but unused payouts in interim total wealth. Coverage measures the share of the after-other-income funding need met by received distribution income. Surplus received income can also clear unmet spending from earlier months.
+- The distribution-funded Roadmap is an annual review with monthly funding. It uses its existing median or seeded annual returns smoothed through the year, annual projected spending/income apportioned monthly, and scheduled large expenditure in month 1. It is illustrative, not a selected monthly Monte Carlo path. A strong-year cash refill still occurs at the review. The Roadmap shows received and used payouts, the residual withdrawals and year-end surplus separately. For plans without enabled positive-yield payouts, the original annual prefunding Roadmap is retained.
+- Live Annual Review remains a separate full-year prefunding calculation (future payouts not assumed). Confirming records that prefunding plan, not the alternative staged projection. A live monthly transaction ledger is not included.
+
+## Compatibility and validation
+- Storage key unchanged; the new surplus setting is saved and restored with projects and simulations. Existing historical simulations are not recalculated.
+- Regression tests include exact seeded accumulation-only outputs versus 7.2.1; unchanged saved holdings; priority rules; quarterly payment timing; first-year coverage; both surplus destinations; cash-flow conservation; deterministic Monte Carlo/Roadmap reconciliation; and project restore/default behaviour. JavaScript syntax checked. Actual browser executable was unavailable in the test environment; live deployment should be checked after upload.
+
+---
+
 # Release 7.2.1 — Sale priorities and income funds
 
 ## Strategy and comparison

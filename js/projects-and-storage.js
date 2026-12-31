@@ -55,6 +55,7 @@ function applyPlanSnapshot(d){
   if(!d)return;
   // Older saved strategies did not have priority toggles. Never inherit them from the currently loaded plan.
   ['weakPriorityEnabled','strongPriorityEnabled'].forEach(id=>{const el=document.getElementById(id);if(el)el.checked=false});
+  const payoutPolicy=document.getElementById('distributionSurplusPolicy');if(payoutPolicy)payoutPolicy.value='bridge';
   Object.entries(d.basics||{}).forEach(([k,v])=>{
     const el=document.getElementById(k);
     if(el){if(el.type==='checkbox')el.checked=!!v;else el.value=v}

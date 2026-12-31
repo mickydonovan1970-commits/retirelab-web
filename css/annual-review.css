@@ -514,3 +514,8 @@
 .roadmap-action-shortfall .roadmap-action-check{background:#4a2227;color:#e07b83}
 .roadmap-action-shortfall strong{color:#e07b83}
 .roadmap-chart-tooltip .roadmap-tooltip-shortfall{color:#e07b83;font-weight:700}
+
+/* Preserve the conditional income row within the ledger grid. */
+.roadmap-ledger > div.hidden{display:none}
+#arMonthlyFunding{margin:12px 0}
+#arMonthlyFunding table{min-width:650px}

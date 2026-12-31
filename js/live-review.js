@@ -15,10 +15,10 @@
    return JSON.stringify({basics:p.basics,funds:p.funds,incomes:p.incomes,expenses:p.expenses,currency:window.getRetireLabCurrency()});
  }
  function policySummary(){
-   const inp=getInputs(),names={equal:'Equal cash sales',proportional:'Proportional sales',overweight:'Overweight first'};
+   const inp=getInputs();
    const weak={cash_first:'Cash → CORE',cash_defensive:'Cash → designated defensive reserve → CORE',core_first:'CORE → cash'};
    const strong={trigger_amount:'Sell up to trigger-sized gain',actual_gain:'Sell up to actual gain',all_core:'CORE first for full shortfall'};
-   $('livePolicySummary').textContent='Loaded strategy: '+weak[inp.badYearRule]+' after a weak year; '+strong[inp.goodYearRule]+' after a strong year. Trigger '+pctLocal(inp.trigger)+' · '+(names[inp.saleMethod]||inp.saleMethod)+' · Bridge Cash refill '+(inp.cashRefillEnabled?'on':'off')+'. Confirmed reviews retain a snapshot of these rules.';
+   $('livePolicySummary').textContent='Loaded strategy: '+(inp.weakPriorityEnabled&&inp.badYearRule==='cash_defensive'?'Cash → CORE by priority':weak[inp.badYearRule])+' after a weak year ('+salePolicyText(inp,false)+'); '+strong[inp.goodYearRule]+' after a strong year ('+salePolicyText(inp,true)+'). Trigger '+pctLocal(inp.trigger)+' · Bridge Cash refill '+(inp.cashRefillEnabled?'on':'off')+'. Confirmed reviews retain a snapshot of these rules.';
    if(inp.reviewFrequency!=='annual')$('livePolicySummary').textContent+=' Annual Review is a year-start calculation, even when the simulation review frequency is monthly.';
  }
  function updateYearFields(){
@@ -118,7 +118,7 @@
    if(last&&draft.age!==last.age+1){$('liveReviewError').textContent='Confirm reviews in consecutive age order; practice mode can be used for any year.';return;}
    if(last&&last.currency!==draft.currency){$('liveReviewError').textContent='The display currency differs from the previous confirmed review. Restore the previous currency before confirming.';return;}
    const prev=last?.strategy;
-   const policyKey=p=>JSON.stringify({basics:Object.fromEntries(['cashTrigger','badYearRule','goodYearRule','saleMethod','cashTargetMode','cashTargetValue','cashRefillEnabled','cashRefillMaxMode','cashRefillMaxValue','cashFloorMode','cashFloor'].map(k=>[k,p?.basics?.[k]])),funds:(p?.funds||[]).map(f=>[f.id,f.value,f.defensiveReserve])});
+   const policyKey=p=>JSON.stringify({basics:Object.fromEntries(['cashTrigger','badYearRule','goodYearRule','saleMethod','weakPriorityEnabled','strongPriorityEnabled','cashTargetMode','cashTargetValue','cashRefillEnabled','cashRefillMaxMode','cashRefillMaxValue','cashFloorMode','cashFloor'].map(k=>[k,p?.basics?.[k]])),funds:(p?.funds||[]).map(f=>[f.id,f.value,!!f.defensiveReserve,salePriority(f.weakSalePriority),salePriority(f.strongSalePriority)])});
    const changed=prev&&policyKey(prev)!==policyKey(draft.strategy);
    if(!confirm((changed?'The loaded retirement strategy differs from your last confirmed review. Confirm this intentional strategy change.\n\n':'')+'Save the annual review at age '+draft.age+'? Verify that all actual opening balances and spending are correct. This records the proposed funding actions in this project.'))return;
    const record=cloneSimple(draft);record.confirmedAt=new Date().toISOString();

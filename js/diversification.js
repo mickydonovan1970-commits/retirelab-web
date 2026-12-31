@@ -85,6 +85,11 @@
     const category=item?.category||fund.category||'Custom';
     const name=normaliseName(fund.name);
     const broadGlobal={us:.62,uk:.04,europe:.14,japan:.06,emerging:.10,other:.04};
+    if(item?.coveredCall){
+      if(item.regionProxy==='US')return {us:1};
+      if(item.regionProxy==='Europe')return {europe:.78,uk:.22};
+      return {us:.70,uk:.04,europe:.15,japan:.06,emerging:0,other:.05};
+    }
     if(category==='US Equity')return {us:1};
     if(category==='UK Equity')return {uk:1};
     if(category==='Europe')return {europe:.92,uk:.08};
@@ -109,6 +114,7 @@
     const type=normaliseName(item?.type||fund.type);
     const category=item?.category||fund.category||'Custom';
     const tags=[];
+    if(item?.coveredCall){return [type.includes('buy-write index')?'Passive / index':'Active','Equity income','Options overlay','Large / mega cap']}
     if(type.includes('index')||type.includes('tracker')||type.includes('etf')||
        name.includes('index')||name.includes('s&p')||name.includes('ftse')||name.includes('msci'))tags.push('Passive / index');
     else tags.push('Active');
@@ -121,6 +127,7 @@
   }
 
   function benchmarkGroup(fund){
+    const item=libraryItem(fund);if(item?.exposureGroup)return item.exposureGroup;
     if(fund.libraryId&&BENCHMARK_GROUPS[fund.libraryId])return BENCHMARK_GROUPS[fund.libraryId];
     const name=normaliseName(fund.name);
     if(name.includes('s&p 500'))return 'S&P 500';
@@ -231,6 +238,9 @@
           `${topProvider[0]} manages ${(topProvider[1]*100).toFixed(1)}% of CORE across the selected holdings.`]);
       }
     }
+
+    const worldHighIncome=entries.filter(e=>['ishares-winc','ishares-wcgh'].includes(e.fund.libraryId));
+    if(worldHighIncome.length>1)warnings.push(['watch','Same underlying fund','WINC and WCGH are share classes of the same global equity income strategy; GBP hedging changes currency exposure, not the underlying holdings.']);
 
     // Estimated asset-class exposure.
     const equity=entries.reduce((sum,e)=>sum+e.weight*e.equity,0);

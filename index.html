@@ -4,14 +4,14 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
-<title>RetireLab 7.2.0a</title>
-<link href="css/style-1.css?v=7.2.0a" rel="stylesheet"/>
-<link href="css/style-2.css?v=7.2.0a" rel="stylesheet"/>
-<link href="css/style-3.css?v=7.2.0a" rel="stylesheet"/>
-<link href="css/style-4.css?v=7.2.0a" rel="stylesheet"/>
-<link href="css/style-5.css?v=7.2.0a" rel="stylesheet"/><link href="css/annual-review.css?v=7.2.0a" rel="stylesheet"/></head>
+<title>RetireLab 7.2.1</title>
+<link href="css/style-1.css?v=7.2.1" rel="stylesheet"/>
+<link href="css/style-2.css?v=7.2.1" rel="stylesheet"/>
+<link href="css/style-3.css?v=7.2.1" rel="stylesheet"/>
+<link href="css/style-4.css?v=7.2.1" rel="stylesheet"/>
+<link href="css/style-5.css?v=7.2.1" rel="stylesheet"/><link href="css/annual-review.css?v=7.2.1" rel="stylesheet"/></head>
 <body>
-<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.2.0a</p></header><nav aria-label="RetireLab sections" class="tabbar">
+<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.2.1</p></header><nav aria-label="RetireLab sections" class="tabbar">
 <button class="tabbtn active" data-tab="dashboard" type="button">Dashboard</button>
 <button class="tabbtn" data-tab="income" type="button">Income</button>
 <button class="tabbtn" data-tab="expenditure" type="button">Expenditure</button>
@@ -328,14 +328,14 @@ The optimised expenditure is out of date because a material plan input has chang
 <div><label>Cash interest rate (%)</label><input id="cashRate" step="0.1" type="number" value="3.0"/></div>
 <div><label>CORE return trigger (%)</label><input id="cashTrigger" step="0.1" type="number" value="5.0"/></div>
 <div><label>Withdrawal strategy review frequency</label><select id="reviewFrequency"><option selected="" value="annual">Annual</option><option value="monthly">Monthly rolling 12 months</option></select></div>
-<div><label>How CORE sales are taken</label><select id="saleMethod"><option selected="" value="equal">Equal £ amount from each fund</option><option value="proportional">Proportionally from all funds</option><option value="overweight">From the most overweight fund first</option></select></div>
+<div><label>Default CORE sale method</label><select id="saleMethod"><option selected="" value="equal">Equal £ amount from each fund</option><option value="proportional">Proportionally from all funds</option><option value="overweight">From the most overweight fund first</option></select></div>
 </div>
 <div class="strategy-policy-grid">
 <div class="strategy-policy-box">
 <div class="strategy-policy-title"><h3>Weak CORE years</h3><button aria-label="Explain weak CORE year rule" class="strategy-help" data-help="weak" type="button">?</button></div>
 <label>When CORE return is at or below trigger</label>
 <select id="badYearRule"><option selected="" value="cash_first">Use cash first, then CORE if cash runs out</option><option value="cash_defensive">Use cash, then defensive reserve, then CORE</option><option value="core_first">Use CORE first</option></select>
-<p class="note">The minimum cash reserve does not restrict essential spending in a weak year. For the defensive-reserve option, tick the fund(s) to use as a second-stage buffer in the CORE allocation table.</p>
+<label class="form-check"><input class="form-check-input" id="weakPriorityEnabled" type="checkbox"/><span class="form-check-label">Use weak-year fund sale priorities</span></label><p class="note">Cash ordering stays as selected. When priorities are on, the numbered tiers replace the defensive-reserve shortcut. The minimum cash reserve does not restrict essential spending in a weak year.</p>
 <div aria-live="polite" class="strategy-help-popover hidden" id="strategyHelp-weak" role="status"></div></div>
 <div class="strategy-policy-box bridge-cash-policy">
 <div class="strategy-policy-title"><h3>Strong CORE years &amp; Bridge Cash</h3><button aria-label="Explain strong CORE year and Bridge Cash rules" class="strategy-help" data-help="strong" type="button">?</button></div>
@@ -346,6 +346,7 @@ The optimised expenditure is out of date because a material plan input has chang
 <option value="all_core">Use CORE for the full spending shortfall</option>
 </select>
 
+<label class="form-check"><input class="form-check-input" id="strongPriorityEnabled" type="checkbox"/><span class="form-check-label">Use strong-year fund sale priorities</span></label>
 <div class="cash-policy-section">
 <h4>Bridge Cash target</h4>
 <div class="cash-policy-inline">
@@ -391,6 +392,11 @@ The optimised expenditure is out of date because a material plan input has chang
 <div aria-live="polite" class="strategy-help-popover hidden" id="strategyHelp-strong" role="status"></div></div>
 </div>
 <p class="note">The model reviews this withdrawal policy annually by default.</p>
+<div class="sale-priority-panel hidden" id="salePriorityPanel">
+<h3>Fund sale priorities</h3>
+<p class="note">1 sells first; 4 sells last. Funds sharing a tier are sold in proportion to their remaining values. The strong-year order also applies to Bridge Cash refills. Priorities do not change your starting allocation.</p>
+<div class="table-wrap"><table id="fundPriorityTable"><thead><tr><th>Fund</th><th>Weak year</th><th>Strong year</th></tr></thead><tbody></tbody></table></div>
+</div>
 </section>
 <section class="card full strategy-analysis-card">
 <div class="workflow-stage-heading"><span>Final step</span><div><h2>Analyse your retirement plan</h2><p class="note">Run the model only after completing Income, Expenditure and Retirement Strategy.</p></div></div>
@@ -774,7 +780,7 @@ The optimised expenditure is out of date because a material plan input has chang
 <section class="card full" id="distributionSettings">
 <h2>Fund distributions</h2>
 <p class="note">Optional. Expected return above is total return, including distributions. Paying out does not add to it: the payment is deducted from the fund and available for spending, with any surplus going into Bridge Cash. Reinvest keeps the existing accumulation model.</p>
-<div class="table-wrap"><table id="distributionFundTable"><thead><tr><th>Fund</th><th>Treatment</th><th>Yield (% p.a.)</th><th>Frequency</th><th>Payout variability (%)</th><th>Stop payouts at age</th></tr></thead><tbody></tbody></table></div>
+<p class="note">Library covered-call payouts are editable planning estimates, not guaranteed dividends. Weekly distributions are grouped into monthly model periods; payouts may exceed total returns and erode capital.</p><div class="table-wrap"><table id="distributionFundTable"><thead><tr><th>Fund</th><th>Treatment</th><th>Yield (% p.a.)</th><th>Frequency</th><th>Payout variability (%)</th><th>Stop payouts at age</th></tr></thead><tbody></tbody></table></div>
 <p class="note">Enter your own expected yield (not a guaranteed coupon). Variability is relative to the payout: 25% allows the payout to move with the simulated fund shock; 0% fixes the yield, not the cash amount. Stop age is optional; thereafter distributions are reinvested. Payouts are gross, before tax. The Monte Carlo uses payments as they arrive; the annual Roadmap collects them into cash for the next review.</p>
 </section>
 <div class="alert"><strong>Investment-return figures are nominal, before inflation.</strong>
@@ -792,7 +798,7 @@ It does not model tax, trading costs, fund fees separately, intra-year tax timin
 The CORE trigger uses completed market returns including distributions, excluding withdrawals. The Monte Carlo models monthly cash flows; the Roadmap and Annual Review model year-start funding.
 </p>
 </section></div></div></main>
-<script src="js/engine-and-ui.js?v=7.2.0a"></script><script src="js/fund-library.js?v=7.2.0a-jupiter-library"></script><script src="js/accumulation.js?v=7.2.0a"></script><script src="js/diversification.js?v=7.2.0a"></script>
+<script src="js/engine-and-ui.js?v=7.2.1"></script><script src="js/fund-library.js?v=7.2.1-jupiter-library"></script><script src="js/accumulation.js?v=7.2.1"></script><script src="js/diversification.js?v=7.2.1"></script>
 <div class="drawer-backdrop" id="fundBackdrop"></div>
 <aside aria-hidden="true" class="drawer" id="fundDrawer">
 <button class="close small" id="closeFundDrawer" type="button">Close</button>
@@ -815,14 +821,14 @@ The CORE trigger uses completed market returns including distributions, excludin
 <p class="note" id="drawerSources"></p>
 <div class="alert"><strong>Important:</strong> expected return is a forward-looking planning assumption, not the fund's historical return and not a promise of future performance.</div>
 </aside>
-<script src="js/fund-research.js?v=7.2.0a"></script>
-<script src="js/quick-actions.js?v=7.2.0a"></script>
-<script src="js/simulation-history.js?v=7.2.0a"></script>
-<script src="js/comparison.js?v=7.2.0a"></script>
-<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.2.0a · Distributions &amp; Annual Review</footer>
-<script src="js/projects-and-storage.js?v=7.2.0a"></script>
-<script src="js/dashboard.js?v=7.2.0a"></script>
-<script src="js/results-feedback.js?v=7.2.0a"></script>
+<script src="js/fund-research.js?v=7.2.1"></script>
+<script src="js/quick-actions.js?v=7.2.1"></script>
+<script src="js/simulation-history.js?v=7.2.1"></script>
+<script src="js/comparison.js?v=7.2.1"></script>
+<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.2.1 · Sale Priorities &amp; Income Funds</footer>
+<script src="js/projects-and-storage.js?v=7.2.1"></script>
+<script src="js/dashboard.js?v=7.2.1"></script>
+<script src="js/results-feedback.js?v=7.2.1"></script>
 <div aria-hidden="true" class="chart-modal hidden" id="chartModal">
 <div class="chart-modal-panel">
 <div class="chart-modal-header">
@@ -835,6 +841,6 @@ The CORE trigger uses completed market returns including distributions, excludin
 <canvas height="720" id="expandedChart" width="1400"></canvas>
 </div>
 </div>
-<script src="js/interactive-charts.js?v=7.2.0a"></script>
-<script src="js/annual-review.js?v=7.2.0a"></script><script src="js/live-review.js?v=7.2.0a"></script><script src="js/workflow-7.js?v=7.2.0a"></script><script src="js/expenditure-optimiser.js?v=7.2.0a"></script></body>
+<script src="js/interactive-charts.js?v=7.2.1"></script>
+<script src="js/annual-review.js?v=7.2.1"></script><script src="js/live-review.js?v=7.2.1"></script><script src="js/workflow-7.js?v=7.2.1"></script><script src="js/expenditure-optimiser.js?v=7.2.1"></script></body>
 </html>

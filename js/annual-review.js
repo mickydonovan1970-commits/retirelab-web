@@ -151,7 +151,12 @@
         return taken;
       };
       const takeCore=(requested,purpose='spending')=>{
-        const result=fundWithdrawal(funds,requested,inp.saleMethod,targetWeights);
+        const usePriority=isGood?inp.strongPriorityEnabled:inp.weakPriorityEnabled;
+        let result;
+        if(usePriority){
+          const before=funds.slice(),amount=withdrawByPriority(funds,requested,salePriorityGroups(isGood));
+          result={amount,sales:before.map((v,i)=>v-funds[i])};
+        }else result=fundWithdrawal(funds,requested,inp.saleMethod,targetWeights);
         if(purpose==='spending')fromCore+=result.amount;
         result.sales.forEach((value,index)=>sales[index]+=value);
         return result.amount;
@@ -172,7 +177,7 @@
         if(need>.005){const taken=takeCash(need,false);fromCash+=taken;need-=taken}
       }else{
         const taken=takeCash(need,false);fromCash+=taken;need-=taken;
-        if(need>.005&&inp.badYearRule==='cash_defensive'){
+        if(need>.005&&inp.badYearRule==='cash_defensive'&&!inp.weakPriorityEnabled){
           const defensive=defensiveWithdrawal(funds,need);
           defensive.sales.forEach((value,index)=>sales[index]+=value);
           fromCore+=defensive.amount;need-=defensive.amount;
@@ -324,10 +329,13 @@
   };
   window.retireLabRoadmapFromActuals=anchor=>buildRoadmap('median',1,anchor);
 
-  function saleMethodText(){
-    if(saleMethod.value==='equal')return 'equal £ sales from each fund';
-    if(saleMethod.value==='proportional')return 'sales in proportion to the current CORE allocation';
-    return 'sales from the most overweight fund first';
+  function saleMethodText(isGood){
+    const inp=getInputs();
+    if(isGood===undefined){
+      if(!inp.strongPriorityEnabled&&!inp.weakPriorityEnabled)return salePolicyText(inp,false);
+      return 'Weak years: '+salePolicyText(inp,false)+'; strong years: '+salePolicyText(inp,true);
+    }
+    return salePolicyText(inp,isGood);
   }
 
 
@@ -677,7 +685,7 @@
         arFundSales.appendChild(saleRow);
       });
     }
-    arSalesExplanation.textContent=`Fund instructions follow the Strategy setting: ${saleMethodText()}. Total fund sales reconcile to ${gbp(row.totalCoreSale)}.`;
+    arSalesExplanation.textContent=`Fund instructions follow the Strategy setting: ${saleMethodText(row.isGood)}. Total fund sales reconcile to ${gbp(row.totalCoreSale)}.`;
     drawRoadmapChart();
   }
 

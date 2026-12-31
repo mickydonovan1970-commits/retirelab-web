@@ -995,3 +995,16 @@ label:has(> input[type="checkbox"]),label:has(> input[type="radio"]){align-items
 .live-review-record summary{cursor:pointer;overflow-wrap:anywhere}
 .live-review-warning{color:#d9b586}
 .live-review-output .note{overflow-wrap:anywhere}
+
+
+/* 7.2.1 — independent sale priorities; separate table keeps holdings controls uncluttered. */
+.sale-priority-panel{margin-top:16px;padding:14px;border:1px solid #35413d;border-radius:10px;background:#151b19}
+.sale-priority-panel h3{margin:0 0 8px;color:#a6c0ab}
+#fundPriorityTable{table-layout:fixed;width:100%;min-width:0}
+#fundPriorityTable th:first-child,#fundPriorityTable td:first-child{width:56%;white-space:normal;overflow-wrap:anywhere}
+#fundPriorityTable th:not(:first-child),#fundPriorityTable td:not(:first-child){width:22%}
+#fundPriorityTable select{width:100%;max-width:100px;min-width:0}
+#fundPriorityTable select:disabled{opacity:.45}
+.strategy-policy-box>.form-check{display:flex;align-items:center;gap:8px;margin:12px 0 5px}
+.strategy-policy-box>.form-check input{flex:none;width:17px;height:17px;margin:0}
+@media(max-width:600px){.sale-priority-panel{padding:10px}#fundPriorityTable th,#fundPriorityTable td{padding:7px 5px;font-size:12px}#fundPriorityTable th:first-child,#fundPriorityTable td:first-child{width:50%}}

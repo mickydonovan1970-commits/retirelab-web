@@ -39,15 +39,16 @@ function buildSimulationSummary(){
   };
   return [
     fundSummary,
-    ...fundDefs.filter(f=>f.distributionMode==="cash").map(f=>f.name+": "+(f.distributionYield||0)+"% payout, "+(f.distributionFrequency||"quarterly")+", "+(f.distributionVariability||0)+"% relative variability"+(f.distributionEndAge!=null?", reinvest from age "+f.distributionEndAge:"")),
+    ...fundDefs.filter(f=>f.distributionMode==="cash").map(f=>f.name+": "+(f.distributionYield||0)+"% payout, "+payoutFrequencyLabel(f.distributionFrequency)+", "+(f.distributionVariability||0)+"% relative variability"+(f.distributionEndAge!=null?", reinvest from age "+f.distributionEndAge:"")),
     ...fundDefs.filter(f=>f.distributionMode==="reinvest"&&Number(f.distributionYield)>0).map(f=>f.name+": reinvest / accumulation (no cash payouts)"),
     `Objective: ${gbp(inp.objectiveTarget)} at age ${inp.objectiveAge}`,
     `Cash: ${gbp(inp.cashStart)}`,
     `Trigger: ${(+cashTrigger.value||0).toFixed(1)}%`,
     `Good year: ${goodRuleLabels[inp.goodYearRule]||inp.goodYearRule}`,
-    `Bad year: ${badRuleLabels[inp.badYearRule]||inp.badYearRule}`,
+    `Bad year: ${inp.weakPriorityEnabled&&inp.badYearRule==="cash_defensive"?"Cash first, then CORE by priority":badRuleLabels[inp.badYearRule]||inp.badYearRule}`,
     `Bridge Cash refill: ${inp.cashRefillEnabled?'On':'Off'}`,
-    `CORE sales: ${saleLabels[inp.saleMethod]||inp.saleMethod}`,
+    `Weak-year CORE sales: ${salePolicyText(inp,false)}`,
+    `Strong-year CORE sales and refills: ${salePolicyText(inp,true)}`,
     `Annual spending: ${gbp(inp.spending)}`,
     `Inflation assumption: ${(+inflMean.value||0).toFixed(1)}%`,
     `Simulations: ${Number(inp.sims).toLocaleString('en-GB')}`

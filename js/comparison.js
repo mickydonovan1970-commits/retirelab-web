@@ -83,18 +83,19 @@ function comparisonExtremes(values,better){
   return {best,worst};
 }
 function strategyPortfolioDetail(record){
-  const plan=record.plan||{};
-  const funds=Array.isArray(plan.funds)?plan.funds:[];
+  const plan=record.plan||{},funds=Array.isArray(plan.funds)?plan.funds:[];
   const cash=Number(plan.basics?.cashStart||0);
-  const core=funds.reduce((sum,f)=>sum+Math.max(0,Number(f.value)||0),0);
-  const total=core+cash;
+  const core=funds.reduce((sum,f)=>sum+Math.max(0,Number(f.value)||0),0),total=core+cash;
+  const target=Number(plan.basics?.sippTotal)-cash;
+  const basis=Number.isFinite(target)&&target>0?target:core;
   if(!funds.length)return `<p class="strategy-portfolio-note">Portfolio breakdown unavailable for this saved simulation.</p>`;
-  const allocations=[{name:'Starting SIPP cash',value:cash,reserve:false},...funds.map(f=>({name:f.name||'Unnamed fund',value:Math.max(0,Number(f.value)||0),reserve:!!f.defensiveReserve,distribution:f.distributionMode==='cash'?(f.distributionYield||0)+'% payout · '+(f.distributionFrequency||'quarterly'):(f.distributionMode==='reinvest'&&Number(f.distributionYield)>0?'Reinvest / accumulation · no cash payouts':'')}))];
-  const rows=allocations.map(f=>{
-    const percent=total>0?f.value/total*100:0;
-    return `<tr><td>${escapeSimulationText(f.name)}${f.reserve?' <span class="reserve-marker">Defensive reserve</span>':''}${f.distribution?'<small class="assumption-fund-meta">'+escapeSimulationText(f.distribution)+'</small>':''}</td><td>${percent.toFixed(1)}%</td><td>${gbp(f.value)}</td></tr>`;
+  const rows=funds.map(f=>{
+    const value=Math.max(0,Number(f.value)||0),percent=basis>0?value/basis*100:0;
+    const distribution=f.distributionMode==='cash'?(f.distributionYield||0)+'% payout · '+payoutFrequencyLabel(f.distributionFrequency):(f.distributionMode==='reinvest'&&Number(f.distributionYield)>0?'Reinvest / accumulation · no cash payouts':'');
+    const priorities=[plan.basics?.weakPriorityEnabled?'Weak '+salePriority(f.weakSalePriority):'',plan.basics?.strongPriorityEnabled?'Strong '+salePriority(f.strongSalePriority):''].filter(Boolean).join(' · ');
+    return `<tr><td>${escapeSimulationText(f.name)}${f.defensiveReserve?' <span class="reserve-marker">Defensive reserve'+(plan.basics?.weakPriorityEnabled?' (priority overrides)':'')+'</span>':''}${distribution?'<small class="assumption-fund-meta">'+escapeSimulationText(distribution)+'</small>':''}${priorities?'<small class="assumption-fund-meta">Sale priority: '+priorities+'</small>':''}</td><td>${percent.toFixed(2)}%</td><td>${gbp(value)}</td></tr>`;
   }).join('');
-  return `<div class="strategy-portfolio-scroll"><table class="strategy-portfolio-table"><thead><tr><th>Holding</th><th>% SIPP</th><th>Value</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th>Total SIPP</th><th>${total>0?'100.0%':'0.0%'}</th><th>${gbp(total)}</th></tr></tfoot></table></div>`;
+  return `<div class="strategy-portfolio-scroll"><table class="strategy-portfolio-table"><thead><tr><th>Holding</th><th>% CORE</th><th>Value</th></tr></thead><tbody><tr><td>Starting SIPP cash<small class="assumption-fund-meta">${total>0?(cash/total*100).toFixed(1):'0.0'}% of SIPP</small></td><td>—</td><td>${gbp(cash)}</td></tr>${rows}</tbody><tfoot><tr><th>Total CORE</th><th>${basis>0?(core/basis*100).toFixed(2):'0.00'}%</th><th>${gbp(core)}</th></tr><tr><th>Total SIPP</th><th>—</th><th>${gbp(total)}</th></tr></tfoot></table></div>`;
 }
 function strategyAllocationDifferences(records){
   const allocations=records.map(record=>{
@@ -133,7 +134,7 @@ function renderComparison(){
   });
   const changedHoldings=records.length>1?strategyAllocationDifferences(records):0;
   const comparisonNote=document.getElementById('strategyAllocationDifferenceNote');
-  if(comparisonNote)comparisonNote.textContent=records.length>1?`${changedHoldings} holding allocation${changedHoldings===1?'':'s'} differ across the selected simulations (including cash).`:'';
+  if(comparisonNote)comparisonNote.textContent=records.length>1?`${changedHoldings} holding allocation${changedHoldings===1?'':'s'} differ across the selected simulations (measured against total SIPP, including cash).`:'';
   strategySummaryGrid.innerHTML=records.map((record,index)=>`
     <article class="strategy-summary-card strategy-summary-identity-${index}">
       <strong class="strategy-summary-name">${escapeSimulationText(simulationDisplayName(record))}</strong>

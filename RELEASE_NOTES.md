@@ -1,3 +1,41 @@
+# Release 7.2.1 — Sale priorities and income funds
+
+## Strategy and comparison
+- Comparison holding values are unchanged; fund percentages now match the Strategy page's CORE denominator. Cash share of SIPP is labelled separately. Total CORE and Total SIPP are shown separately. The allocation-difference count remains based on total SIPP weights and explicitly says so.
+- In Retirement Strategy, switch on weak-year and/or strong-year fund sale priorities independently. Assign every holding a rank 1 to 4 in the dedicated compact table. 1 sells first; ties sell proportionally to remaining value. A tier is exhausted before the next is used. Unassigned funds default to 4.
+- Existing sale methods are retained; each year type uses the default method if its corresponding priority toggle is off. Weak-year priority mode replaces the defensive-reserve shortcut but still honours the selected cash-first or CORE-first rule. Strong-year sale priority also applies to refilling Bridge Cash. The existing cash-flow timing difference between monthly Monte Carlo and annual Roadmap is unchanged.
+- Both modes and per-fund ranks are saved with projects, exports and simulation snapshots. Older saved plans default to priorities off. The existing storage key is unchanged; prior results remain historical.
+- Annual Roadmap and live Annual Review use the same tier-sale function as the Monte Carlo. Optimisers use whichever priorities the user has set; they do not search new priority orders.
+
+## Covered Call & Premium Income library
+The new category contains the following profiles. These are **illustrative scenario inputs**, not predictions or claims of observed fund volatility/correlation. Expected nominal total return includes distributions; the model subtracts payouts from invested assets. A yield higher than assumed total return can diminish capital. The fund identities, distribution frequency and product descriptions were checked on 31 December 2026. Some are new and lack long histories. The 25% relative payout variability is an editable scenario placeholder, not an empirical estimate. For WEEK, weekly cash receipts are aggregated to monthly simulation intervals. No dedicated currency-hedging or covered-call asymmetric-return model is added.
+
+| Fund | ISIN | Total return % | Vol % | Correlation proxy | Modelled payout % | Frequency |
+|---|---|---:|---:|---:|---:|---|
+| JPM JEPI/JEIP | IE000U5MJOZ6 | 6.5 | 12.5 | .85 | 8 | Monthly |
+| JPM JEPG | IE0003UVYC20 | 6.5 | 12.5 | .84 | 8 | Monthly |
+| JPM JEPQ | IE000U9J8HX9 | 7.0 | 17.5 | .88 | 10 | Monthly |
+| JPM JEPE | IE00064TWYK9 | 6.3 | 13.5 | .78 | 7 | Monthly |
+| iShares WINC | IE000KJPDY61 | 6.3 | 13.0 | .86 | 10 | Monthly |
+| iShares WCGH | IE000B2UB1Q3 | 6.3 | 12.5 | .86 | 10 | Monthly |
+| HANetf WEEK | IE000I50V6C7 | 6.2 | 14.0 | .85 | 8 | Weekly, modelled monthly |
+| Global X XYLU/XYLP | IE0002L5QB31 | 6.0 | 13.5 | .88 | 9 | Monthly |
+| NEOS SPYI (US non-UCITS) | US78433H3030 | 6.3 | 14.5 | .88 | 10.5 | Monthly |
+
+Source notes and provider pages:
+- [JPM premium income range](https://am.jpmorgan.com/gb/en/asset-management/per/funds/etfs/jpm-equity-premium-income-etfs/) and [Q3 2026 equity premium income commentary](https://am.jpmorgan.com/content/dam/jpm-am-aem/emea/regional/en/literature/commentary/jpm-equity-premium-income-commentary-ce-en.pdf) — indicative JEPI/JEPG income range 7–9%, JEPQ 9–11%. These are not guaranteed. [JEPI share class](https://am.jpmorgan.com/ch/en/asset-management/institutional/products/jpm-us-equity-premium-income-active-ucits-etf-usd-dist-ie000u5mjoz6), [JEPQ share class](https://am.jpmorgan.com/de/en/asset-management/institutional/products/jpm-nasdaq-equity-premium-income-active-ucits-etf-usd-dist-ie000u9j8hx9), [JEPE share class](https://am.jpmorgan.com/lu/en/asset-management/adv/products/jpm-europe-equity-premium-income-active-ucits-etf-eur-dist-ie00064twyk9). JEPE's 7% is an illustrative scenario, not an issuer target.
+- [WINC issuer](https://www.ishares.com/uk/individual/en/products/335083/ishares-world-equity-high-income-active-ucits-etf-winc) and [WCGH issuer](https://www.blackrock.com/uk/individual/products/354010/ishares-world-equity-high-income-active-ucits-etf) — WINC trailing yield 12.63% at 29 Dec 2026, while the model uses 10% for both. WCGH is a newer hedged share class of the same underlying strategy, not an independent holding. Diversification Check now flags this.
+- [WEEK issuer](https://hanetf.com/fund/week-weekly-world-income-etf/) — weekly-paying fund launched September 2026; 8% is a hypothetical scenario, not a verified sustainable yield or issuer target.
+- [XYLU issuer](https://globalxetfs.eu/funds/xylu) — S&P 500 synthetic buy-write strategy, monthly distributing class; 9% modelled payout.
+- [NEOS US SPYI issuer](https://neosfunds.com/spyi/) — separate US-domiciled fund, not a UCITS alternative and not the State Street SPDR global tracker also known as SPYI. Included for model comparisons only; verify broker/investor eligibility independently. Issuer reported trailing distribution rate of 12.51% at 30 Nov 2026; model uses 10.5%; payments may include return of capital.
+
+Regional diversification estimates use coarse underlying market proxies, not live fund holdings. New fund assumptions can be edited on Assumptions; the underlying fund details indicate provisional confidence.
+
+## Validation
+All JavaScript syntax checks and scripted tests passed. Tests compare 500 seeded paths with legacy 7.2.0a (identical with priority switches off), verify strategy load and exact saved allocations, tie splitting, priority exhaustion, separate good/poor-year sales, cash ordering, strong-year cash refills, annual funding, Monte Carlo routing, repeatability, library identities and grouped weekly payout conservation. Full browser UI testing was unavailable in the build environment.
+
+---
+
 # Release 7.2.0a — Saved strategy integrity
 
 - Fixed a stale accumulation override/median being automatically reapplied when a strategy or project is loaded, and during passive rendering or currency refresh.

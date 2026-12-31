@@ -7,12 +7,14 @@ const fundDefs=[
 ];
 // Distribution yield is part of total return, never an extra investment return.
 function distributionSettings(f){
- const payments={monthly:12,quarterly:4,annual:1};
+ // Weekly distributions are grouped into monthly cash-flow periods.
+ const payments={weekly:12,monthly:12,quarterly:4,annual:1};
  const frequency=payments[f.distributionFrequency]?f.distributionFrequency:'quarterly';
  return {enabled:f.distributionMode==='cash',yield:clamp(Number(f.distributionYield)||0,0,100)/100,
    frequency,payments:payments[frequency],variability:clamp(Number(f.distributionVariability)||0,0,100)/100,
    endAge:f.distributionEndAge==null||f.distributionEndAge===''?Infinity:Number(f.distributionEndAge)};
 }
+function payoutFrequencyLabel(frequency){return frequency==='weekly'?'weekly (modelled monthly)':(frequency||'quarterly')}
 function distributionPayout(settings,openingValue,grossValue,shock,age,month){
  if(!settings.enabled||settings.yield<=0||age>=settings.endAge||month%(12/settings.payments)!==0)return 0;
  // Payout uncertainty is a relative variation in yield, using the existing fund shock.
@@ -102,7 +104,7 @@ function totalCore(){return fundDefs.reduce((s,f)=>s+(+f.value||0),0)}
 function fundConfidenceLabel(f){
   if(f.profile==='custom')return 'User Defined';
   if(f.assumptionOverride)return 'User Override';
-  if(f.libraryId)return 'Library Default';
+  if(f.libraryId)return f.planningConfidence==='provisional'?'Provisional':'Library Default';
   return f.profile==='lg'?'Medium–High':'Medium';
 }
 function renderDistributionSettings(){
@@ -115,7 +117,7 @@ function renderDistributionSettings(){
    tr.innerHTML=`<td><strong>${esc(f.name)}</strong></td>
    <td><select class="distribution-mode" aria-label="Distribution treatment for ${esc(f.name)}"><option value="reinvest">Reinvest / accumulation</option><option value="cash">Pay into Bridge Cash</option></select></td>
    <td><input class="distribution-yield" aria-label="Annual distribution yield" type="number" min="0" max="100" step=".1" value="${d.yield*100}"></td>
-   <td><select class="distribution-frequency" aria-label="Payment frequency"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annually</option></select></td>
+   <td><select class="distribution-frequency" aria-label="Payment frequency"><option value="weekly">Weekly (modelled monthly)</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annually</option></select></td>
    <td><input class="distribution-variability" aria-label="Relative payout variability percentage" type="number" min="0" max="100" step="1" value="${d.variability*100}"></td>
    <td><input class="distribution-end" aria-label="Stop cash distributions at age" type="number" min="0" max="120" step="1" placeholder="No end" value="${Number.isFinite(d.endAge)?d.endAge:''}"></td>`;
    const mode=tr.querySelector('.distribution-mode'),frequency=tr.querySelector('.distribution-frequency');
@@ -251,10 +253,48 @@ function renderFunds(){
   tb.appendChild(tr);
  });
  bindFunds();updateFundDisplay();
+ renderSalePriorities();
  renderAssumptionsTable();
  if(typeof wireFundLinksV21==='function')wireFundLinksV21();
  if(typeof updatePortfolioStatsV21==='function')updatePortfolioStatsV21();
-}function targetCoreValue(){
+}function salePriority(value){
+ const n=Number(value);return Number.isInteger(n)&&n>=1&&n<=4?n:4;
+}
+function salePriorityGroups(strong,defs=fundDefs){
+ const key=strong?'strongSalePriority':'weakSalePriority',groups=[[],[],[],[]];
+ defs.forEach((f,i)=>groups[salePriority(f[key])-1].push(i));
+ return groups;
+}
+function priorityModeEnabled(strong){
+ return !!document.getElementById(strong?'strongPriorityEnabled':'weakPriorityEnabled')?.checked;
+}
+function renderSalePriorities(){
+ const panel=document.getElementById('salePriorityPanel'),body=document.querySelector('#fundPriorityTable tbody');
+ if(!panel||!body)return;
+ const weak=priorityModeEnabled(false),strong=priorityModeEnabled(true);
+ panel.classList.toggle('hidden',!weak&&!strong);
+ body.replaceChildren();
+ fundDefs.forEach(f=>{
+   const row=document.createElement('tr'),name=document.createElement('td');
+   name.textContent=f.name;row.appendChild(name);
+   for(const [key,active,label] of [['weakSalePriority',weak,'Weak year'],['strongSalePriority',strong,'Strong year']]){
+     const cell=document.createElement('td'),sel=document.createElement('select');
+     sel.setAttribute('aria-label',label+' sale priority for '+f.name);
+     for(let n=1;n<=4;n++){const option=document.createElement('option');option.value=n;option.textContent=String(n);sel.appendChild(option)}
+     sel.value=String(salePriority(f[key]));sel.disabled=!active;
+     const commit=()=>{f[key]=salePriority(sel.value);if(typeof scheduleProjectSave==='function')scheduleProjectSave()};
+     sel.addEventListener('input',commit);sel.addEventListener('change',commit);cell.appendChild(sel);row.appendChild(cell);
+   }
+   body.appendChild(row);
+ });
+}
+['weakPriorityEnabled','strongPriorityEnabled'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{renderSalePriorities();if(typeof scheduleProjectSave==='function')scheduleProjectSave()}));
+function salePolicyText(inp,strong,defs=fundDefs){
+ const enabled=strong?inp.strongPriorityEnabled:inp.weakPriorityEnabled;
+ if(!enabled)return ({equal:'Equal £ sales',proportional:'Proportional sales',overweight:'Most-overweight first'})[inp.saleMethod]||'Default sales';
+ return 'Priority order: '+salePriorityGroups(strong,defs).map((indexes,i)=>indexes.length?(i+1)+': '+indexes.map(j=>defs[j].name).join(' / '):'').filter(Boolean).join('; ');
+}
+function targetCoreValue(){
  return Math.max(0,(+sippTotal.value||0)-(+cashStart.value||0));
 }
 function allocationSum(){
@@ -381,7 +421,7 @@ function getInputs(){return{
  sims:+simCount.value,seed:+seed.value||1,inflMean:+inflMean.value/100,inflVol:+inflVol.value/100,
  sippTotal:+sippTotal.value||0,cashStart:+cashStart.value||0,cashRate:+cashRate.value/100,trigger:+cashTrigger.value/100,
  reviewFrequency:reviewFrequency.value,badYearRule:badYearRule.value,goodYearRule:goodYearRule.value,
- saleMethod:saleMethod.value,
+ saleMethod:saleMethod.value,weakPriorityEnabled:priorityModeEnabled(false),strongPriorityEnabled:priorityModeEnabled(true),
  cashTargetMode:cashTargetMode.value,cashTargetValue:+cashTargetValue.value||0,
  cashRefillEnabled:cashRefillEnabled.checked,
  cashRefillMaxMode:cashRefillMaxMode.value,cashRefillMaxValue:+cashRefillMaxValue.value||0,
@@ -437,6 +477,27 @@ function withdrawFromCore(funds,amount,method,targetWeights){
  return taken;
 }
 
+// Numbered sale tiers are exhausted in order; tied holdings share sales by current value.
+function withdrawByPriority(funds,amount,groups){
+ let remaining=Math.max(0,amount),taken=0;
+ for(const indexes of groups){
+   if(remaining<=0)break;
+   const available=indexes.reduce((sum,i)=>sum+Math.max(0,funds[i]),0);
+   if(available<=0)continue;
+   const request=Math.min(remaining,available);
+   for(const i of indexes){
+     const sell=Math.min(Math.max(0,funds[i]),request*Math.max(0,funds[i])/available);
+     funds[i]-=sell;taken+=sell;
+   }
+   remaining=Math.max(0,remaining-request);
+ }
+ return taken;
+}
+function withdrawForMarketYear(funds,amount,inp,weights,isGood,groups=null){
+ const enabled=isGood?inp.strongPriorityEnabled:inp.weakPriorityEnabled;
+ return enabled?withdrawByPriority(funds,amount,groups||salePriorityGroups(isGood)):withdrawFromCore(funds,amount,inp.saleMethod,weights);
+}
+
 function withdrawFromDefensiveReserve(funds,amount){
  amount=Math.max(0,amount);let taken=0;
  const indexes=fundDefs.map((f,i)=>f.defensiveReserve?i:null).filter(i=>i!==null&&funds[i]>0);
@@ -452,6 +513,7 @@ function withdrawFromDefensiveReserve(funds,amount){
 function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPaths=true,cashOverride=null){
  const inp=getInputs(),n=fundDefs.length,weights=allocation||fundDefs.map(f=>f.value/targetCoreValue()),sims=simsOverride||inp.sims;
  const L=cholesky(buildCorrelationMatrix());
+ const weakGroups=inp.weakPriorityEnabled?salePriorityGroups(false):null,strongGroups=inp.strongPriorityEnabled?salePriorityGroups(true):null;
  const distributions=fundDefs.map(distributionSettings),trackDistributions=distributions.some(d=>d.enabled&&d.yield>0);
  const months=Math.max(1,Math.round((inp.endAge-inp.currentAge)*12)),sAge=successAge(inp),sMonth=Math.max(0,Math.min(months,Math.round((sAge-inp.currentAge)*12)));
  const rng=mulberry32((inp.seed+seedOffset)>>>0),cash0=(cashOverride===null?inp.cashStart:cashOverride),core0=Math.max(0,inp.sippTotal-cash0);
@@ -484,7 +546,7 @@ function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPat
         const shortfallToTarget=Math.max(0,target-cash);
         const cap=bridgeCashRefillCap(inp,coreForRefill);
         const refillRequest=Math.min(shortfallToTarget,cap,goodYearCoreBudget);
-        const refilled=withdrawFromCore(funds,refillRequest,inp.saleMethod,weights);
+        const refilled=withdrawForMarketYear(funds,refillRequest,inp,weights,true,strongGroups);
         cash+=refilled;
         goodYearCoreBudget-=refilled;
       }
@@ -547,17 +609,17 @@ function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPat
    if(shortfall>0){
     if(currentGood){
       const fromCore=Math.min(shortfall,goodYearCoreBudget,coreTotal);
-      const taken=withdrawFromCore(funds,fromCore,inp.saleMethod,weights);shortfall-=taken;goodYearCoreBudget-=taken;
+      const taken=withdrawForMarketYear(funds,fromCore,inp,weights,true,strongGroups);shortfall-=taken;goodYearCoreBudget-=taken;
       const floor=bridgeCashFloor(inp,funds.reduce((a,b)=>a+b,0)+cash);
       const availableCash=Math.max(0,cash-floor),fromCash=Math.min(shortfall,availableCash);cash-=fromCash;shortfall-=fromCash;
-      if(shortfall>0){const extra=withdrawFromCore(funds,shortfall,inp.saleMethod,weights);shortfall-=extra}
+      if(shortfall>0){const extra=withdrawForMarketYear(funds,shortfall,inp,weights,true,strongGroups);shortfall-=extra}
     }else{
       if(inp.badYearRule==='cash_first'||inp.badYearRule==='cash_defensive'){
        const fromCash=Math.min(shortfall,Math.max(0,cash));cash-=fromCash;shortfall-=fromCash;
-       if(shortfall>0&&inp.badYearRule==='cash_defensive'){const defensive=withdrawFromDefensiveReserve(funds,shortfall);shortfall-=defensive}
-       if(shortfall>0){const extra=withdrawFromCore(funds,shortfall,inp.saleMethod,weights);shortfall-=extra}
+       if(shortfall>0&&inp.badYearRule==='cash_defensive'&&!inp.weakPriorityEnabled){const defensive=withdrawFromDefensiveReserve(funds,shortfall);shortfall-=defensive}
+       if(shortfall>0){const extra=withdrawForMarketYear(funds,shortfall,inp,weights,false,weakGroups);shortfall-=extra}
       }else{
-       const fromCore=withdrawFromCore(funds,shortfall,inp.saleMethod,weights);shortfall-=fromCore;
+       const fromCore=withdrawForMarketYear(funds,shortfall,inp,weights,false,weakGroups);shortfall-=fromCore;
        if(shortfall>0){const fromCash=Math.min(shortfall,Math.max(0,cash));cash-=fromCash;shortfall-=fromCash}
       }
     }
@@ -981,7 +1043,7 @@ applySuggested.onclick=()=>{
  updateFundDisplay();
 };
 function serialise(){return{
- basics:{currentAge:currentAge.value,endAge:endAge.value,objectiveAge:objectiveAge.value,objectiveTarget:objectiveTarget.value,annualSpending:annualSpending.value,spendingIndex:spendingIndex.value,expenditureMode:(document.getElementById('expenditureMode')?.value||document.querySelector('input[name="expenditureMode"]:checked')?.value||'manual'),expenditureSuccessTarget:(document.getElementById('expenditureSuccessTarget')?.value||'95'),simCount:simCount.value,seed:seed.value,inflMean:inflMean.value,inflVol:inflVol.value,sippTotal:sippTotal.value,cashStart:cashStart.value,cashRate:cashRate.value,cashTrigger:cashTrigger.value,reviewFrequency:reviewFrequency.value,badYearRule:badYearRule.value,goodYearRule:goodYearRule.value,saleMethod:saleMethod.value,
+ basics:{currentAge:currentAge.value,endAge:endAge.value,objectiveAge:objectiveAge.value,objectiveTarget:objectiveTarget.value,annualSpending:annualSpending.value,spendingIndex:spendingIndex.value,expenditureMode:(document.getElementById('expenditureMode')?.value||document.querySelector('input[name="expenditureMode"]:checked')?.value||'manual'),expenditureSuccessTarget:(document.getElementById('expenditureSuccessTarget')?.value||'95'),simCount:simCount.value,seed:seed.value,inflMean:inflMean.value,inflVol:inflVol.value,sippTotal:sippTotal.value,cashStart:cashStart.value,cashRate:cashRate.value,cashTrigger:cashTrigger.value,reviewFrequency:reviewFrequency.value,badYearRule:badYearRule.value,goodYearRule:goodYearRule.value,saleMethod:saleMethod.value,weakPriorityEnabled:priorityModeEnabled(false),strongPriorityEnabled:priorityModeEnabled(true),
  cashTargetMode:cashTargetMode.value,cashTargetValue:cashTargetValue.value,cashRefillEnabled:cashRefillEnabled.checked,
  cashRefillMaxMode:cashRefillMaxMode.value,cashRefillMaxValue:cashRefillMaxValue.value,
  cashFloorMode:cashFloorMode.value,cashFloor:cashFloor.value},
@@ -1052,10 +1114,13 @@ function strategyHelpText(kind){
    ?`${(+cashFloor.value||0).toFixed(1)}% of remaining portfolio`
    :gbp(Math.max(0,+cashFloor.value||0));
  if(kind==='weak'){
-   const rule=badYearRule.value==='cash_first'
-     ?'the model spends available Bridge Cash first and then sells CORE for any remaining shortfall'
-     :'the model sells CORE first and uses Bridge Cash only if CORE cannot meet the full shortfall';
-   return `<strong>Example using your settings</strong><br>If CORE returns ${trigger}% or less, ${rule}. The ${floor} reserve does not block essential spending in a weak year.`;
+   const rule=badYearRule.value==='core_first'
+     ?'the model sells CORE first and uses Bridge Cash only if CORE cannot meet the full shortfall'
+     :badYearRule.value==='cash_defensive'&&!priorityModeEnabled(false)
+       ?'the model spends Bridge Cash, then designated defensive reserves, then other CORE holdings'
+       :'the model spends available Bridge Cash first and then sells CORE for any remaining shortfall';
+
+   return `<strong>Example using your settings</strong><br>If CORE returns ${trigger}% or less, ${rule}. The ${floor} reserve does not block essential spending in a weak year. ${priorityModeEnabled(false)?'CORE sales follow the numbered weak-year tiers.':''}`;
  }
  const target=cashTargetMode.value==='percent'
    ?`${(+cashTargetValue.value||0).toFixed(1)}% of remaining portfolio`
@@ -1068,7 +1133,7 @@ function strategyHelpText(kind){
  const refill=cashRefillEnabled.checked
    ?`After funding spending, it refills Bridge Cash towards ${target}, subject to ${cap} and the remaining permitted CORE amount.`
    :'Bridge Cash refill is switched off.';
- return `<strong>Example using your settings</strong><br>In a strong year, the model ${rule}. It protects a minimum Bridge Cash reserve of ${floor}. ${refill}`;
+ return `<strong>Example using your settings</strong><br>In a strong year, the model ${rule}. It protects a minimum Bridge Cash reserve of ${floor}. ${refill} ${priorityModeEnabled(true)?'CORE sales and refills follow the numbered strong-year tiers.':''}`;
 }
 function showStrategyHelp(button,forceOpen=false){
  const kind=button.dataset.help;

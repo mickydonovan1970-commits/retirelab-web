@@ -1,5 +1,221 @@
 const FUND_LIBRARY=[
   {
+    "id": "jpm-jepi",
+    "name": "JPM US Equity Premium Income Active UCITS ETF (JEPI / JEIP)",
+    "provider": "J.P. Morgan",
+    "category": "Covered Call & Premium Income",
+    "type": "US large-cap active equity with index call options",
+    "identifier": "JEPI / JEIP · IE000U5MJOZ6",
+    "ret": 6.5,
+    "vol": 12.5,
+    "corr": 0.85,
+    "popular": false,
+    "description": "Issuer indicative income range 7–9%; September 2026 commentary reports trailing yield 7.54%. Planning yield 8%, not a forecast.",
+    "source": "https://am.jpmorgan.com/ch/en/asset-management/institutional/products/jpm-us-equity-premium-income-active-ucits-etf-usd-dist-ie000u5mjoz6",
+    "reviewed": "31 December 2026",
+    "ocf": "0.35%",
+    "planningConfidence": "provisional",
+    "coveredCall": true,
+    "regionProxy": "US",
+    "exposureGroup": "S&P 500",
+    "distributionMode": "cash",
+    "distributionYield": 8,
+    "distributionFrequency": "monthly",
+    "distributionVariability": 25
+  },
+  {
+    "id": "jpm-jepg",
+    "name": "JPM Global Equity Premium Income Active UCITS ETF (JEPG)",
+    "provider": "J.P. Morgan",
+    "category": "Covered Call & Premium Income",
+    "type": "Global developed-market active equity with index call options",
+    "identifier": "JEPG · IE0003UVYC20",
+    "ret": 6.5,
+    "vol": 12.5,
+    "corr": 0.84,
+    "popular": false,
+    "description": "Issuer indicative yield target 7–9%. Planning yield 8%. Global equity exposure; upside can be limited.",
+    "source": "https://am.jpmorgan.com/gb/en/asset-management/per/funds/etfs/jpm-equity-premium-income-etfs/",
+    "reviewed": "31 December 2026",
+    "ocf": "0.35%",
+    "planningConfidence": "provisional",
+    "coveredCall": true,
+    "regionProxy": "Global",
+    "exposureGroup": "Global equity with options overlay",
+    "distributionMode": "cash",
+    "distributionYield": 8,
+    "distributionFrequency": "monthly",
+    "distributionVariability": 25
+  },
+  {
+    "id": "jpm-jepq",
+    "name": "JPM Nasdaq Equity Premium Income Active UCITS ETF (JEPQ)",
+    "provider": "J.P. Morgan",
+    "category": "Covered Call & Premium Income",
+    "type": "Active Nasdaq-100 equity exposure with index call options",
+    "identifier": "JEPQ · IE000U9J8HX9",
+    "ret": 7.0,
+    "vol": 17.5,
+    "corr": 0.88,
+    "popular": false,
+    "description": "Issuer indicative income range 9–11%; September 2026 commentary reports trailing yield 10.54%. Technology/growth tilt and equity downside risk.",
+    "source": "https://am.jpmorgan.com/de/en/asset-management/institutional/products/jpm-nasdaq-equity-premium-income-active-ucits-etf-usd-dist-ie000u9j8hx9",
+    "reviewed": "31 December 2026",
+    "ocf": "0.35%",
+    "planningConfidence": "provisional",
+    "coveredCall": true,
+    "regionProxy": "US",
+    "exposureGroup": "Nasdaq-100",
+    "distributionMode": "cash",
+    "distributionYield": 10,
+    "distributionFrequency": "monthly",
+    "distributionVariability": 25
+  },
+  {
+    "id": "jpm-jepe",
+    "name": "JPM Europe Equity Premium Income Active UCITS ETF (JEPE)",
+    "provider": "J.P. Morgan",
+    "category": "Covered Call & Premium Income",
+    "type": "Active European equity with index call options",
+    "identifier": "JEPE · IE00064TWYK9",
+    "ret": 6.3,
+    "vol": 13.5,
+    "corr": 0.78,
+    "popular": false,
+    "description": "Launched February 2026; short history. 7% payout is a provisional scenario assumption, not an issuer target.",
+    "source": "https://am.jpmorgan.com/lu/en/asset-management/adv/products/jpm-europe-equity-premium-income-active-ucits-etf-eur-dist-ie00064twyk9",
+    "reviewed": "31 December 2026",
+    "ocf": "See provider",
+    "planningConfidence": "provisional",
+    "coveredCall": true,
+    "regionProxy": "Europe",
+    "exposureGroup": "Europe",
+    "distributionMode": "cash",
+    "distributionYield": 7,
+    "distributionFrequency": "monthly",
+    "distributionVariability": 25
+  },
+  {
+    "id": "ishares-winc",
+    "name": "iShares World Equity High Income Active UCITS ETF (WINC)",
+    "provider": "iShares",
+    "category": "Covered Call & Premium Income",
+    "type": "Global developed-market active equity with index call options, unhedged USD distributing class",
+    "identifier": "WINC · IE000KJPDY61",
+    "ret": 6.3,
+    "vol": 13.0,
+    "corr": 0.86,
+    "popular": false,
+    "description": "Issuer trailing distribution yield 12.63% as at 29 Dec 2026; 10% is a deliberately lower illustrative planning input. Same underlying fund as WCGH.",
+    "source": "https://www.ishares.com/uk/individual/en/products/335083/ishares-world-equity-high-income-active-ucits-etf-winc",
+    "reviewed": "31 December 2026",
+    "ocf": "0.35%",
+    "planningConfidence": "provisional",
+    "coveredCall": true,
+    "regionProxy": "Global",
+    "exposureGroup": "iShares World Equity High Income",
+    "distributionMode": "cash",
+    "distributionYield": 10,
+    "distributionFrequency": "monthly",
+    "distributionVariability": 25
+  },
+  {
+    "id": "ishares-wcgh",
+    "name": "iShares World Equity High Income Active UCITS ETF GBP Hedged (WCGH)",
+    "provider": "iShares",
+    "category": "Covered Call & Premium Income",
+    "type": "Global developed-market active equity with index call options, GBP-hedged distributing class",
+    "identifier": "WCGH · IE000B2UB1Q3",
+    "ret": 6.3,
+    "vol": 12.5,
+    "corr": 0.86,
+    "popular": false,
+    "description": "Same underlying equity strategy as WINC, sterling-hedged share class launched in October 2026. Yield and risk use provisional proxy, not a separate long track record.",
+    "source": "https://www.blackrock.com/uk/individual/products/354010/ishares-world-equity-high-income-active-ucits-etf",
+    "reviewed": "31 December 2026",
+    "ocf": "0.35%",
+    "planningConfidence": "provisional",
+    "coveredCall": true,
+    "regionProxy": "Global",
+    "exposureGroup": "iShares World Equity High Income",
+    "distributionMode": "cash",
+    "distributionYield": 10,
+    "distributionFrequency": "monthly",
+    "distributionVariability": 25
+  },
+  {
+    "id": "hanetf-week",
+    "name": "HANetf Weekly World Equity Income UCITS ETF (WEEK)",
+    "provider": "HANetf",
+    "category": "Covered Call & Premium Income",
+    "type": "Global active equity with covered call and call-spread overlay",
+    "identifier": "WEEK / W33K · IE000I50V6C7",
+    "ret": 6.2,
+    "vol": 14.0,
+    "corr": 0.85,
+    "popular": false,
+    "description": "Launched September 2026; 8% payout is a hypothetical planning input, not a reported or targeted sustainable yield. Weekly payments are grouped monthly by RetireLab.",
+    "source": "https://hanetf.com/fund/week-weekly-world-income-etf/",
+    "reviewed": "31 December 2026",
+    "ocf": "0.50%",
+    "planningConfidence": "provisional",
+    "coveredCall": true,
+    "regionProxy": "Global",
+    "exposureGroup": "Global equity with options overlay",
+    "distributionMode": "cash",
+    "distributionYield": 8,
+    "distributionFrequency": "weekly",
+    "distributionVariability": 25
+  },
+  {
+    "id": "globalx-xylu",
+    "name": "Global X S&P 500 Covered Call UCITS ETF (XYLU / XYLP)",
+    "provider": "Global X",
+    "category": "Covered Call & Premium Income",
+    "type": "Synthetic S&P 500 buy-write index ETF",
+    "identifier": "XYLU / XYLP · IE0002L5QB31",
+    "ret": 6.0,
+    "vol": 13.5,
+    "corr": 0.88,
+    "popular": false,
+    "description": "Systematic buy-write strategy caps some upside; synthetic replication adds counterparty risk. Monthly distribution confirmed by issuer. 9% is an illustrative planning payout.",
+    "source": "https://globalxetfs.eu/funds/xylu",
+    "reviewed": "31 December 2026",
+    "ocf": "0.45%",
+    "planningConfidence": "provisional",
+    "coveredCall": true,
+    "regionProxy": "US",
+    "exposureGroup": "S&P 500",
+    "distributionMode": "cash",
+    "distributionYield": 9,
+    "distributionFrequency": "monthly",
+    "distributionVariability": 25
+  },
+  {
+    "id": "neos-spyi-us",
+    "name": "NEOS S&P 500 High Income ETF (SPYI — US, non-UCITS)",
+    "provider": "NEOS",
+    "category": "Covered Call & Premium Income",
+    "type": "US-domiciled active S&P 500 equity and options ETF (non-UCITS)",
+    "identifier": "SPYI · US78433H3030",
+    "ret": 6.3,
+    "vol": 14.5,
+    "corr": 0.88,
+    "popular": false,
+    "description": "US fund for modelling only; check broker and investor eligibility. Distinct from the SPDR global equity tracker with ticker SPYI. Issuer reported 12.51% trailing distribution rate at 30 Nov 2026; distributions can include return of capital. 10.5% scenario input.",
+    "source": "https://neosfunds.com/spyi/",
+    "reviewed": "31 December 2026",
+    "ocf": "0.68%",
+    "planningConfidence": "provisional",
+    "coveredCall": true,
+    "regionProxy": "US",
+    "exposureGroup": "S&P 500",
+    "distributionMode": "cash",
+    "distributionYield": 10.5,
+    "distributionFrequency": "monthly",
+    "distributionVariability": 25
+  },
+  {
     "id": "jupiter-merian-global-equity-absolute-return",
     "name": "Jupiter Merian Global Equity Absolute Return Fund I GBP Hedged Acc",
     "provider": "Jupiter",
@@ -522,7 +738,7 @@ const FUND_LIBRARY=[
 ];
 const FUND_LIBRARY_REVIEWED='25 September 2026';
 window.FUND_LIBRARY=FUND_LIBRARY;
-const FUND_CATEGORY_ORDER=['Popular','Global Equity','US Equity','UK Equity','Europe','Japan','Emerging Markets','Multi-Asset','Income','Absolute Return','Defensive / Flexible','Bonds and Cash'];
+const FUND_CATEGORY_ORDER=['Popular','Global Equity','US Equity','UK Equity','Europe','Japan','Emerging Markets','Multi-Asset','Income','Covered Call & Premium Income','Absolute Return','Defensive / Flexible','Bonds and Cash'];
 window.FUND_CATEGORY_ORDER=FUND_CATEGORY_ORDER;
 
 function libraryFundById(id){return FUND_LIBRARY.find(f=>f.id===id)||null}
@@ -533,14 +749,14 @@ function libraryProfileForFund(fund){
   return {
     role:item.category,
     type:item.type,
-    confidence:fund.assumptionOverride?'User Override':'Library Default',
-    equity:item.category==='Bonds and Cash'?'Low or none':item.type,
+    confidence:fund.assumptionOverride?'User Override':item.planningConfidence==='provisional'?'Provisional planning proxy':'Library Default',
+    equity:item.coveredCall?'Predominantly equity exposure; option overlay does not remove equity downside':item.category==='Bonds and Cash'?'Low or none':item.type,
     defensive:item.category==='Multi-Asset'||item.category==='Defensive / Flexible'||item.category==='Bonds and Cash'?'Built into the fund':'Minimal',
-    ocf:'See current provider literature',
-    range:`${(item.ret-1.2).toFixed(1)}%–${(item.ret+1.2).toFixed(1)}%`,
-    reviewed:FUND_LIBRARY_REVIEWED,
-    notes:`${item.description} RetireLab uses ${item.ret.toFixed(1)}% nominal return, ${item.vol.toFixed(1)}% volatility and ${item.corr.toFixed(2)} correlation proxy as editable planning defaults, not forecasts.`,
-    sources:`Curated RetireLab library entry · ${item.provider} · ${item.identifier}`
+    ocf:item.ocf||'See current provider literature',
+    range:item.coveredCall?'Provisional; not statistically calibrated':`${(item.ret-1.2).toFixed(1)}%–${(item.ret+1.2).toFixed(1)}%`,
+    reviewed:item.reviewed||FUND_LIBRARY_REVIEWED,
+    notes:`${item.description} RetireLab uses ${item.ret.toFixed(1)}% nominal total return, ${item.vol.toFixed(1)}% volatility and ${item.corr.toFixed(2)} correlation proxy as editable scenario defaults, not forecasts.${item.coveredCall?' Return includes distributions; the assumed '+item.distributionYield+'% payout is deducted from NAV. Volatility, correlation and payout variability are provisional estimates, not statistically fitted histories.':''}`,
+    sources:`Curated RetireLab library entry · ${item.provider} · ${item.identifier}${item.source?' · '+item.source:''}`
   };
 }
 window.libraryProfileForFund=libraryProfileForFund;
@@ -565,7 +781,13 @@ function addLibraryFund(id){
     identifier:item.identifier,
     description:item.description,
     profile:'library',
-    assumptionOverride:false
+    assumptionOverride:false,
+    ...(item.coveredCall?{
+      planningConfidence:item.planningConfidence,coveredCall:true,
+      distributionMode:item.distributionMode,distributionYield:item.distributionYield,
+      distributionFrequency:item.distributionFrequency,distributionVariability:item.distributionVariability,
+      distributionEndAge:null
+    }:{})
   });
   renderFunds();
   renderFundLibrary();
@@ -574,9 +796,9 @@ function addLibraryFund(id){
 function retireLabLibraryDiagnostic(){
  const found=FUND_LIBRARY.some(f=>f.id==='jupiter-merian-global-equity-absolute-return');
  const categories=FUND_CATEGORY_ORDER.includes('Absolute Return');
- console.info('[RetireLab Fund Library]',{version:'7.1.15',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
+ console.info('[RetireLab Fund Library]',{version:'7.2.1',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
  const tree=document.getElementById('fundLibraryTree');
- if(tree && found && categories){tree.dataset.libraryVersion='7.1.15';}
+ if(tree && found && categories){tree.dataset.libraryVersion='7.2.1';}
 }
 retireLabLibraryDiagnostic();
 function renderFundLibrary(){
@@ -598,7 +820,7 @@ function renderFundLibrary(){
       const card=document.createElement('article'); card.className='fund-library-card';
       card.innerHTML=`<div class="fund-library-card-top"><div><span class="fund-provider">${item.provider}</span><h4>${item.name}</h4></div><span class="fund-type-chip">${item.category}</span></div>
         <p>${item.description}</p>
-        <div class="fund-library-metrics"><span><b>${item.ret.toFixed(1)}%</b> return</span><span><b>${item.vol.toFixed(1)}%</b> volatility</span><span><b>${item.corr.toFixed(2)}</b> correlation</span></div>
+        <div class="fund-library-metrics"><span><b>${item.ret.toFixed(1)}%</b> return</span><span><b>${item.vol.toFixed(1)}%</b> volatility</span><span><b>${item.corr.toFixed(2)}</b> correlation</span>${item.coveredCall?`<span><b>${item.distributionYield}%</b> modelled payout</span>`: ''}</div>
         <div class="fund-library-card-footer"><small>${item.identifier||'Planning profile'}</small><button type="button" class="${added?'ghost':'primary'} small add-library-fund" data-id="${item.id}" ${added?'disabled':''}>${added?'Added':'Add to portfolio'}</button></div>`;
       grid.appendChild(card);
     });

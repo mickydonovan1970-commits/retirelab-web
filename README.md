@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-# RetireLab 7.2.0a
-=======
-# RetireLab 7.2.0 redeploy
->>>>>>> 7733976c16bb8cf37e15f02669d17b098fca0ac2
+# RetireLab 7.2.1
 
 Retirement Decision Laboratory — distribution-aware planning and annual reviews.
 
@@ -10,6 +6,13 @@ Retirement Decision Laboratory — distribution-aware planning and annual review
 Unzip this package and copy its **contents** into the existing retirelab-web repository, replacing matching files. Keep index.html in the root and preserve the css/ and js/ folders. Commit and push with GitHub Desktop. Refresh the deployed site after GitHub Pages finishes.
 
 Existing local projects and simulation histories use the same storage key. Export important projects before upgrading. Confirmed annual reviews are stored with the project, not sent to a service.
+
+## 7.2.1 — Sale priorities and income fund library
+- Compare Strategies: fund percentages now use CORE (excluding starting cash), with separate CORE and SIPP totals.
+- Strategy: independent weak-year and strong-year sale-priority checkboxes. Four tiers, 1 first to 4 last. Tied funds sell proportionally by remaining balance. Existing rules remain unchanged unless enabled; weak priorities replace the reserve shortcut but retain cash ordering.
+- Monte Carlo, optimisers, Roadmap and Annual Review all follow the same tier ordering; strong-year refills also use strong-year priorities.
+- Nine new searchable fund profiles in Covered Call & Premium Income: JEPI/JEIP, JEPG, JEPQ, JEPE, WINC, WCGH, WEEK, XYLU/XYLP, NEOS SPYI (US non-UCITS, modelling only). Payouts are prefilled with editable planning assumptions. WEEK is grouped monthly.
+- Published fund identity and distribution policy are researched; return, volatility, correlation proxy, payout yield and variability are provisional modelling assumptions, not forecasts. Total return already includes payout. WINC/WCGH are share classes of the same underlying fund.
 
 ## 7.2.0a — Saved strategy integrity
 - Loading a saved strategy restores its exact SIPP, cash, holdings and distribution treatment. A stale accumulation estimate no longer replaces the retirement pot on load, refresh or currency changes.

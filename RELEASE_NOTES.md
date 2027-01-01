@@ -1,3 +1,32 @@
+# Release 7.2.4 — Income fund library
+
+Four new searchable entries, plus the unchanged JEPI / JEIP UCITS ETF already in the library. All five are available in retirement and accumulation fund selection. The following values are **editable planning assumptions, not forecasts or estimates statistically fitted to actual price histories**.
+
+| Holding | Identifier | Nominal total return | Volatility | Correlation proxy | Payout yield | Frequency | Relative payout variability |
+|---|---|---:|---:|---:|---:|---|---:|
+| CVC Income & Growth GBP | CVCG / JE00B9MRHZ51 | 6.5% | 13.0% | 0.65 | 8.0% | Quarterly | 25% |
+| Vanguard Global Equity Income GBP Income | GB00BZ82ZV81 | 7.0% | 13.5% | 0.74 | 2.7% | Quarterly | 20% |
+| City of London Investment Trust | CTY / GB0001990497 | 7.0% | 16.0% | 0.72 | 3.8% | Quarterly | 10% |
+| JPM US Equity Premium Income UCITS | JEPI / JEIP / IE000U5MJOZ6 | 6.5% | 12.5% | 0.85 | 8.0% | Monthly | 25% |
+| JPMorgan Global Growth & Income | JGGI / GB00BYMKY695 | 7.3% | 18.0% | 0.88 | 4.2% | Quarterly | 15% |
+
+Income yield assumptions are rounded from indicative or historical yields, not guaranteed. The pension model distributes a share of current holding value; this does not reproduce exact pay dates, dividend smoothing, JGGI's previous-year-end NAV policy, trust premium/discount changes or credit default events individually. Trust risk is reflected only in the provisional total-return/volatility/correlation inputs and diversification notes. The accumulation stage uses total returns. No changes are made to saved portfolios or to the cash-flow engine.
+
+### Research, 1 January 2027
+- CVCG: [AIC snapshot, 30 December 2026](https://www.theaic.co.uk/companydata/cvc-income-growth-gbx), quoted yield 8.26%; [2025 annual report](https://ig.cvc.com/wp-content/uploads/2026/03/CVC-IG-Annual-Report-2025_Website.pdf), 2026 sterling dividend target 9.25p per share. The underlying securities are primarily below investment grade; not a money market or short-duration defensive holding.
+- Vanguard: [GBP income share class](https://www.vanguard.co.uk/professional/product/fund/equity/9410/global-equity-income-gbp-income-shares), historical distribution yield 2.66% at 30 November 2026; [quarterly update](https://www.vanguard.co.uk/content/dam/intl/europe/documents/en/global-equity-income-fund-quarterly-update-uk-en-pro.pdf), 0.48% ongoing charge.
+- CTY: [AIC snapshot, 30 December 2026](https://www.theaic.co.uk/companydata/city-of-london-investment-trust), quoted yield 3.77%; [issuer dividend information](https://www.janushenderson.com/en-gb/uk-investment-trusts/trust/the-city-of-london-investment-trust-plc/dividends/).
+- JGGI: [AIC snapshot, 30 December 2026](https://www.theaic.co.uk/companydata/jpmorgan-global-growth-income), quoted yield 4.17%; [issuer fund information](https://am.jpmorgan.com/gb/en/asset-management/institutional/products/jpmorgan-global-growth-income-plc-gb00bymky695). The trust's annual distribution policy targets at least 4% of prior financial-year-end NAV, not a guaranteed 4% yield on the traded share price.
+- Geographic proxies: November 2026 Vanguard portfolio data and [CTY](https://www.theaic.co.uk/companydata/city-of-london-investment-trust/portfolio), [JGGI](https://www.theaic.co.uk/companydata/jpmorgan-global-growth-income/portfolio) AIC portfolio disclosures. Rounded country-group estimates, not full look-through.
+
+### Validation
+- JavaScript syntax and regression tests passed (including all 7.2.3 engine checks).
+- The selected five holdings at 25/8/27/25/15 CORE weights were added, simulated and saved/reloaded with matching results; distribution defaults and no duplicate JEPI were verified.
+- CVCG is reported separately as higher-risk credit, not part of the defensive proxy. Existing holdings were not changed.
+- No live browser test or GitHub deployment was performed.
+
+---
+
 # Release 7.2.3 — Annual and monthly funding
 
 ## Retirement cash flows

@@ -1,5 +1,126 @@
 const FUND_LIBRARY=[
   {
+    "id": "cvc-income-growth-gbp",
+    "name": "CVC Income & Growth Limited GBP (CVCG)",
+    "provider": "CVC Credit Partners",
+    "category": "Credit & Income Trusts",
+    "type": "Listed sub-investment-grade European corporate credit",
+    "identifier": "CVCG · JE00B9MRHZ51",
+    "ret": 6.5,
+    "vol": 13.0,
+    "corr": 0.65,
+    "popular": false,
+    "description": "GBP shares of a closed-ended credit investment company, primarily senior secured corporate debt below investment grade. AIC quoted 8.26% yield on 30 December 2026; 8.0% planning payout. Credit defaults, liquidity and discount risk; not a cash reserve.",
+    "source": "https://www.theaic.co.uk/companydata/cvc-income-growth-gbx · https://ig.cvc.com/wp-content/uploads/2026/03/CVC-IG-Annual-Report-2025_Website.pdf",
+    "ocf": "1.66% (AIC, 31 Dec 2025)",
+    "creditRisk": true,
+    "investmentTrust": true,
+    "equityExposure": 0,
+    "exposureGroup": "Sub-investment-grade corporate credit",
+    "distributionYield": 8.0,
+    "distributionVariability": 25,
+    "reviewed": "1 January 2027",
+    "planningConfidence": "provisional",
+    "distributionMode": "cash",
+    "distributionFrequency": "quarterly"
+  },
+  {
+    "id": "vanguard-global-equity-income",
+    "name": "Vanguard Global Equity Income Fund GBP Income",
+    "provider": "Vanguard",
+    "category": "Income",
+    "type": "Active global equity income / value and quality tilt",
+    "identifier": "GB00BZ82ZV81",
+    "ret": 7.0,
+    "vol": 13.5,
+    "corr": 0.74,
+    "popular": false,
+    "description": "Global stocks selected for income and long-term growth. Provider reported 2.66% historical distribution yield and quarterly payments at 30 November 2026. Planning payout 2.7%.",
+    "source": "https://www.vanguard.co.uk/professional/product/fund/equity/9410/global-equity-income-gbp-income-shares · https://www.vanguard.co.uk/content/dam/intl/europe/documents/en/global-equity-income-fund-quarterly-update-uk-en-pro.pdf",
+    "ocf": "0.48%",
+    "equityExposure": 1,
+    "exposureGroup": "Global equity income",
+    "regionMix": {
+      "us": 0.436,
+      "uk": 0.134,
+      "europe": 0.175,
+      "japan": 0.073,
+      "emerging": 0.051,
+      "other": 0.131
+    },
+    "distributionYield": 2.7,
+    "distributionVariability": 20,
+    "reviewed": "1 January 2027",
+    "planningConfidence": "provisional",
+    "distributionMode": "cash",
+    "distributionFrequency": "quarterly"
+  },
+  {
+    "id": "city-of-london-investment-trust",
+    "name": "City of London Investment Trust plc (CTY)",
+    "provider": "Janus Henderson",
+    "category": "Income",
+    "type": "Listed UK equity income / value investment trust",
+    "identifier": "CTY · GB0001990497",
+    "ret": 7.0,
+    "vol": 16.0,
+    "corr": 0.72,
+    "popular": false,
+    "description": "Predominantly UK-listed dividend equities; AIC quoted 3.77% yield on 30 December 2026. Dividend reserves may smooth payments but gearing and market-price discounts add risk. Planning payout 3.8%.",
+    "source": "https://www.theaic.co.uk/companydata/city-of-london-investment-trust · https://www.janushenderson.com/en-gb/uk-investment-trusts/trust/the-city-of-london-investment-trust-plc/dividends/",
+    "ocf": "0.36% (AIC, 30 Jun 2026)",
+    "investmentTrust": true,
+    "equityExposure": 1,
+    "exposureGroup": "UK equity income",
+    "regionMix": {
+      "us": 0.023,
+      "uk": 0.889,
+      "europe": 0.043,
+      "japan": 0,
+      "emerging": 0,
+      "other": 0.045
+    },
+    "distributionYield": 3.8,
+    "distributionVariability": 10,
+    "reviewed": "1 January 2027",
+    "planningConfidence": "provisional",
+    "distributionMode": "cash",
+    "distributionFrequency": "quarterly"
+  },
+  {
+    "id": "jpm-global-growth-income",
+    "name": "JPMorgan Global Growth & Income plc (JGGI)",
+    "provider": "J.P. Morgan",
+    "category": "Income",
+    "type": "Listed global growth / total-return equity investment trust",
+    "identifier": "JGGI · GB00BYMKY695",
+    "ret": 7.3,
+    "vol": 18.0,
+    "corr": 0.88,
+    "popular": false,
+    "description": "High-conviction global equity trust; aims to distribute at least 4% of previous financial-year-end NAV annually, quarterly. AIC quoted 4.17% yield on 30 December 2026. Distributions may come from capital, and gearing and discount risk remain. Planning payout 4.2%.",
+    "source": "https://www.theaic.co.uk/companydata/jpmorgan-global-growth-income · https://am.jpmorgan.com/gb/en/asset-management/institutional/products/jpmorgan-global-growth-income-plc-gb00bymky695",
+    "ocf": "0.44% (AIC, 30 Jun 2026)",
+    "investmentTrust": true,
+    "managedDistribution": true,
+    "equityExposure": 1,
+    "exposureGroup": "Global growth equity",
+    "regionMix": {
+      "us": 0.727,
+      "uk": 0.023,
+      "europe": 0.118,
+      "japan": 0.059,
+      "emerging": 0.042,
+      "other": 0.031
+    },
+    "distributionYield": 4.2,
+    "distributionVariability": 15,
+    "reviewed": "1 January 2027",
+    "planningConfidence": "provisional",
+    "distributionMode": "cash",
+    "distributionFrequency": "quarterly"
+  },
+  {
     "id": "jpm-jepi",
     "name": "JPM US Equity Premium Income Active UCITS ETF (JEPI / JEIP)",
     "provider": "J.P. Morgan",
@@ -738,7 +859,7 @@ const FUND_LIBRARY=[
 ];
 const FUND_LIBRARY_REVIEWED='25 September 2026';
 window.FUND_LIBRARY=FUND_LIBRARY;
-const FUND_CATEGORY_ORDER=['Popular','Global Equity','US Equity','UK Equity','Europe','Japan','Emerging Markets','Multi-Asset','Income','Covered Call & Premium Income','Absolute Return','Defensive / Flexible','Bonds and Cash'];
+const FUND_CATEGORY_ORDER=['Popular','Global Equity','US Equity','UK Equity','Europe','Japan','Emerging Markets','Multi-Asset','Income','Credit & Income Trusts','Covered Call & Premium Income','Absolute Return','Defensive / Flexible','Bonds and Cash'];
 window.FUND_CATEGORY_ORDER=FUND_CATEGORY_ORDER;
 
 function libraryFundById(id){return FUND_LIBRARY.find(f=>f.id===id)||null}
@@ -750,12 +871,12 @@ function libraryProfileForFund(fund){
     role:item.category,
     type:item.type,
     confidence:fund.assumptionOverride?'User Override':item.planningConfidence==='provisional'?'Provisional planning proxy':'Library Default',
-    equity:item.coveredCall?'Predominantly equity exposure; option overlay does not remove equity downside':item.category==='Bonds and Cash'?'Low or none':item.type,
-    defensive:item.category==='Multi-Asset'||item.category==='Defensive / Flexible'||item.category==='Bonds and Cash'?'Built into the fund':'Minimal',
+    equity:item.coveredCall?'Predominantly equity exposure; option overlay does not remove equity downside':item.creditRisk?'Predominantly debt; little or no equity':item.category==='Bonds and Cash'?'Low or none':item.type,
+    defensive:item.creditRisk?'Credit-sensitive; not a cash-like defensive fund':item.category==='Multi-Asset'||item.category==='Defensive / Flexible'||item.category==='Bonds and Cash'?'Built into the fund':'Minimal',
     ocf:item.ocf||'See current provider literature',
-    range:item.coveredCall?'Provisional; not statistically calibrated':`${(item.ret-1.2).toFixed(1)}%–${(item.ret+1.2).toFixed(1)}%`,
+    range:item.planningConfidence==='provisional'?'Provisional; not statistically calibrated':`${(item.ret-1.2).toFixed(1)}%–${(item.ret+1.2).toFixed(1)}%`,
     reviewed:item.reviewed||FUND_LIBRARY_REVIEWED,
-    notes:`${item.description} RetireLab uses ${item.ret.toFixed(1)}% nominal total return, ${item.vol.toFixed(1)}% volatility and ${item.corr.toFixed(2)} correlation proxy as editable scenario defaults, not forecasts.${item.coveredCall?' Return includes distributions; the assumed '+item.distributionYield+'% payout is deducted from NAV. Volatility, correlation and payout variability are provisional estimates, not statistically fitted histories.':''}`,
+    notes:`${item.description} RetireLab uses ${item.ret.toFixed(1)}% nominal total return, ${item.vol.toFixed(1)}% volatility and ${item.corr.toFixed(2)} correlation proxy as editable scenario defaults, not forecasts.${item.distributionMode==='cash'?' Return includes distributions; the assumed '+item.distributionYield+'% payout is deducted from the holding value. Volatility, correlation and payout variability are provisional estimates, not statistically fitted histories.':''}`,
     sources:`Curated RetireLab library entry · ${item.provider} · ${item.identifier}${item.source?' · '+item.source:''}`
   };
 }
@@ -782,8 +903,8 @@ function addLibraryFund(id){
     description:item.description,
     profile:'library',
     assumptionOverride:false,
-    ...(item.coveredCall?{
-      planningConfidence:item.planningConfidence,coveredCall:true,
+    ...(item.distributionMode?{
+      planningConfidence:item.planningConfidence,coveredCall:!!item.coveredCall,
       distributionMode:item.distributionMode,distributionYield:item.distributionYield,
       distributionFrequency:item.distributionFrequency,distributionVariability:item.distributionVariability,
       distributionEndAge:null
@@ -796,9 +917,9 @@ function addLibraryFund(id){
 function retireLabLibraryDiagnostic(){
  const found=FUND_LIBRARY.some(f=>f.id==='jupiter-merian-global-equity-absolute-return');
  const categories=FUND_CATEGORY_ORDER.includes('Absolute Return');
- console.info('[RetireLab Fund Library]',{version:'7.2.3',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
+ console.info('[RetireLab Fund Library]',{version:'7.2.4',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
  const tree=document.getElementById('fundLibraryTree');
- if(tree && found && categories){tree.dataset.libraryVersion='7.2.3';}
+ if(tree && found && categories){tree.dataset.libraryVersion='7.2.4';}
 }
 retireLabLibraryDiagnostic();
 function renderFundLibrary(){
@@ -820,7 +941,7 @@ function renderFundLibrary(){
       const card=document.createElement('article'); card.className='fund-library-card';
       card.innerHTML=`<div class="fund-library-card-top"><div><span class="fund-provider">${item.provider}</span><h4>${item.name}</h4></div><span class="fund-type-chip">${item.category}</span></div>
         <p>${item.description}</p>
-        <div class="fund-library-metrics"><span><b>${item.ret.toFixed(1)}%</b> return</span><span><b>${item.vol.toFixed(1)}%</b> volatility</span><span><b>${item.corr.toFixed(2)}</b> correlation</span>${item.coveredCall?`<span><b>${item.distributionYield}%</b> modelled payout</span>`: ''}</div>
+        <div class="fund-library-metrics"><span><b>${item.ret.toFixed(1)}%</b> return</span><span><b>${item.vol.toFixed(1)}%</b> volatility</span><span><b>${item.corr.toFixed(2)}</b> correlation</span>${item.distributionMode==='cash'?`<span><b>${item.distributionYield}%</b> modelled payout</span>`: ''}</div>
         <div class="fund-library-card-footer"><small>${item.identifier||'Planning profile'}</small><button type="button" class="${added?'ghost':'primary'} small add-library-fund" data-id="${item.id}" ${added?'disabled':''}>${added?'Added':'Add to portfolio'}</button></div>`;
       grid.appendChild(card);
     });

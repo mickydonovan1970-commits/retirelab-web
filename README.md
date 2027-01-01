@@ -1,4 +1,4 @@
-# RetireLab 7.2.3
+# RetireLab 7.2.4
 
 Retirement Decision Laboratory — distribution-aware planning and annual reviews.
 
@@ -6,6 +6,13 @@ Retirement Decision Laboratory — distribution-aware planning and annual review
 Unzip this package and copy its **contents** into the existing retirelab-web repository, replacing matching files. Keep index.html in the root and preserve the css/ and js/ folders. Commit and push with GitHub Desktop. Refresh the deployed site after GitHub Pages finishes.
 
 Existing local projects and simulation histories use the same storage key. Export important projects before upgrading. Confirmed annual reviews are stored with the project, not sent to a service.
+
+## 7.2.4 — Income fund library
+- Four new distributing profiles: CVC Income & Growth GBP (CVCG), Vanguard Global Equity Income GBP Income, City of London Investment Trust (CTY), and JPMorgan Global Growth & Income (JGGI).
+- The existing JPM US Equity Premium Income UCITS ETF (JEPI / JEIP) is unchanged.
+- Newly added distributing holdings default to the cash payout mode, with editable quarterly yield and variability. Return is nominal total return including income, not price return plus income.
+- CVCG has a separate higher-risk credit classification and does not default to a defensive reserve. CTY and JGGI are equity trusts, including gearing and discount risks in the qualitative profile; geographic breakdowns use rounded mandate/holdings proxies.
+- Existing project allocations, assumptions and engine are unchanged. See Release Notes for sources and scenario defaults.
 
 ## 7.2.3 — Annual and monthly funding
 - Annual review: forecast income and fund distributions, then transfer the year's required investment-funded spending at the start of the year. The spending pot is outside invested wealth and separate from Bridge Cash; unused spending cash carries into the next year without interest.

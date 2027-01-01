@@ -66,6 +66,7 @@
     const category=item?.category||fund.category||'Custom';
     const type=normaliseName(item?.type||fund.type);
     const name=normaliseName(fund.name);
+    if(Number.isFinite(item?.equityExposure))return item.equityExposure;
     if(category==='Bonds and Cash')return 0;
     if(category==='Multi-Asset'){
       const match=type.match(/(\d+)%\s*equity/)||name.match(/(\d+)%\s*equity/);
@@ -85,6 +86,8 @@
     const category=item?.category||fund.category||'Custom';
     const name=normaliseName(fund.name);
     const broadGlobal={us:.62,uk:.04,europe:.14,japan:.06,emerging:.10,other:.04};
+    if(item?.regionMix)return item.regionMix;
+    if(item?.creditRisk)return null;
     if(item?.coveredCall){
       if(item.regionProxy==='US')return {us:1};
       if(item.regionProxy==='Europe')return {europe:.78,uk:.22};
@@ -114,6 +117,8 @@
     const type=normaliseName(item?.type||fund.type);
     const category=item?.category||fund.category||'Custom';
     const tags=[];
+    if(item?.creditRisk)return ['Active','Higher-risk credit','Investment trust'];
+    if(item?.managedDistribution)return ['Active','Global equity','Managed distribution','Investment trust','Large / mega cap'];
     if(item?.coveredCall){return [type.includes('buy-write index')?'Passive / index':'Active','Equity income','Options overlay','Large / mega cap']}
     if(type.includes('index')||type.includes('tracker')||type.includes('etf')||
        name.includes('index')||name.includes('s&p')||name.includes('ftse')||name.includes('msci'))tags.push('Passive / index');
@@ -244,8 +249,13 @@
 
     // Estimated asset-class exposure.
     const equity=entries.reduce((sum,e)=>sum+e.weight*e.equity,0);
-    const defensive=1-equity;
-    const equityBand=equityExposureBand(equity);
+    const credit=entries.filter(e=>libraryItem(e.fund)?.creditRisk).reduce((sum,e)=>sum+e.weight,0);
+    const defensive=Math.max(0,1-equity-credit);
+    const equityBand=credit>=.25&&equity<.5?{label:'Credit-sensitive',status:'watch'}:equityExposureBand(equity);
+    if(credit>=.20){
+      warnings.push(['watch','Higher-risk credit exposure',`About ${(credit*100).toFixed(0)}% of CORE is in higher-risk corporate credit. Defaults and widening credit spreads can cause losses; a listed trust may also trade below NAV. This is not a cash reserve.`]);
+      penalty+=5;
+    }
     if(equity>=.9){
       penalty+=11;
       warnings.push(['high','Very equity-heavy exposure',
@@ -370,7 +380,7 @@
         `${providers.length} provider${providers.length===1?'':'s'}`),
       dimensionCard('Estimated equity exposure',assetStatus,
         `~${(equity*100).toFixed(0)}% equity`,
-        `${equityBand.label} · ${(defensive*100).toFixed(0)}% defensive proxy`),
+        `${equityBand.label} · ${(defensive*100).toFixed(0)}% defensive proxy${credit>0?' · '+(credit*100).toFixed(0)+'% higher-risk credit':''}`),
       dimensionCard('Potential holdings overlap',overlapStatus,
         overlapShare?`${(overlapShare*100).toFixed(0)}% similar mandates`:'Low flagged overlap',
         'Based on category and benchmark proxies')

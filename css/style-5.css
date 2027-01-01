@@ -198,46 +198,6 @@ canvas,.sim-chart{background:#0d0f13!important;border:1px solid var(--line)!impo
 }
 
 /* Fund amount and percentage fields match the muted pie-chart slices. */
-#fundTable tbody tr:nth-child(10n+1) .fund-value,
-#fundTable tbody tr:nth-child(10n+1) .fund-pct{
-  --fund-row:#4f7058;
-}
-#fundTable tbody tr:nth-child(10n+2) .fund-value,
-#fundTable tbody tr:nth-child(10n+2) .fund-pct{
-  --fund-row:#755f47;
-}
-#fundTable tbody tr:nth-child(10n+3) .fund-value,
-#fundTable tbody tr:nth-child(10n+3) .fund-pct{
-  --fund-row:#66516f;
-}
-#fundTable tbody tr:nth-child(10n+4) .fund-value,
-#fundTable tbody tr:nth-child(10n+4) .fund-pct{
-  --fund-row:#765055;
-}
-#fundTable tbody tr:nth-child(10n+5) .fund-value,
-#fundTable tbody tr:nth-child(10n+5) .fund-pct{
-  --fund-row:#506c72;
-}
-#fundTable tbody tr:nth-child(10n+6) .fund-value,
-#fundTable tbody tr:nth-child(10n+6) .fund-pct{
-  --fund-row:#706b4f;
-}
-#fundTable tbody tr:nth-child(10n+7) .fund-value,
-#fundTable tbody tr:nth-child(10n+7) .fund-pct{
-  --fund-row:#5f5874;
-}
-#fundTable tbody tr:nth-child(10n+8) .fund-value,
-#fundTable tbody tr:nth-child(10n+8) .fund-pct{
-  --fund-row:#566b5e;
-}
-#fundTable tbody tr:nth-child(10n+9) .fund-value,
-#fundTable tbody tr:nth-child(10n+9) .fund-pct{
-  --fund-row:#74604e;
-}
-#fundTable tbody tr:nth-child(10n) .fund-value,
-#fundTable tbody tr:nth-child(10n) .fund-pct{
-  --fund-row:#4b607d;
-}
 #fundTable .fund-value,
 #fundTable .fund-pct{
   background:color-mix(in srgb,var(--fund-row) 25%,#171a20)!important;
@@ -1008,3 +968,15 @@ label:has(> input[type="checkbox"]),label:has(> input[type="radio"]){align-items
 .strategy-policy-box>.form-check{display:flex;align-items:center;gap:8px;margin:12px 0 5px}
 .strategy-policy-box>.form-check input{flex:none;width:17px;height:17px;margin:0}
 @media(max-width:600px){.sale-priority-panel{padding:10px}#fundPriorityTable th,#fundPriorityTable td{padding:7px 5px;font-size:12px}#fundPriorityTable th:first-child,#fundPriorityTable td:first-child{width:50%}}
+
+/* Group by selected payout treatment; keep each holding's original pie colour. */
+#fundTable .fund-allocation-group th{
+  width:auto;padding:11px 8px 8px;text-align:left;
+  background:rgba(104,124,151,.065);color:#a9b7c8;
+  border-top:1px solid rgba(123,140,158,.23);
+  border-bottom:1px solid rgba(123,140,158,.17);
+  font-size:12px;font-weight:650;letter-spacing:.045em;text-transform:none;
+}
+#fundTable .fund-allocation-group.cash th{
+  background:rgba(100,136,111,.085);color:#a4bfac;
+}

@@ -1,4 +1,4 @@
-# RetireLab 7.2.4
+# RetireLab 7.2.5
 
 Retirement Decision Laboratory — distribution-aware planning and annual reviews.
 
@@ -6,6 +6,13 @@ Retirement Decision Laboratory — distribution-aware planning and annual review
 Unzip this package and copy its **contents** into the existing retirelab-web repository, replacing matching files. Keep index.html in the root and preserve the css/ and js/ folders. Commit and push with GitHub Desktop. Refresh the deployed site after GitHub Pages finishes.
 
 Existing local projects and simulation histories use the same storage key. Export important projects before upgrading. Confirmed annual reviews are stored with the project, not sent to a service.
+
+## 7.2.5 — Expanded income library and fund grouping
+- Nine additional income share classes and trusts, with editable payout frequency, yield and provisional net nominal total-return/risk assumptions.
+- CVCG: 8.0% total return and payout; JEPI / JEIP: 7.2% total return and payout. These are approximately level-capital nominal scenario assumptions, not guaranteed capital preservation.
+- Retirement Strategy separates accumulating/reinvesting holdings from cash-distributing holdings, keeping the original fund identities, pie colours, allocation total and withdrawal priority order.
+- Loading an older saved project preserves its original assumptions. Assumptions → Reset restores the selected holding's current library assumptions, including payout yield/frequency/variability, without altering its cash/reinvest choice, stop age or allocation.
+- See Release Notes for new profiles, sources and limitations.
 
 ## 7.2.4 — Income fund library
 - Four new distributing profiles: CVC Income & Growth GBP (CVCG), Vanguard Global Equity Income GBP Income, City of London Investment Trust (CTY), and JPMorgan Global Growth & Income (JGGI).

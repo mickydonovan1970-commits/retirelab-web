@@ -4,14 +4,14 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
-<title>RetireLab 7.2.4</title>
-<link href="css/style-1.css?v=7.2.4" rel="stylesheet"/>
-<link href="css/style-2.css?v=7.2.4" rel="stylesheet"/>
-<link href="css/style-3.css?v=7.2.4" rel="stylesheet"/>
-<link href="css/style-4.css?v=7.2.4" rel="stylesheet"/>
-<link href="css/style-5.css?v=7.2.4" rel="stylesheet"/><link href="css/annual-review.css?v=7.2.4" rel="stylesheet"/></head>
+<title>RetireLab 7.2.5</title>
+<link href="css/style-1.css?v=7.2.5" rel="stylesheet"/>
+<link href="css/style-2.css?v=7.2.5" rel="stylesheet"/>
+<link href="css/style-3.css?v=7.2.5" rel="stylesheet"/>
+<link href="css/style-4.css?v=7.2.5" rel="stylesheet"/>
+<link href="css/style-5.css?v=7.2.5" rel="stylesheet"/><link href="css/annual-review.css?v=7.2.5" rel="stylesheet"/></head>
 <body>
-<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.2.4</p></header><nav aria-label="RetireLab sections" class="tabbar">
+<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.2.5</p></header><nav aria-label="RetireLab sections" class="tabbar">
 <button class="tabbtn active" data-tab="dashboard" type="button">Dashboard</button>
 <button class="tabbtn" data-tab="income" type="button">Income</button>
 <button class="tabbtn" data-tab="expenditure" type="button">Expenditure</button>
@@ -253,6 +253,7 @@ The optimised expenditure is out of date because a material plan input has chang
 </div>
 </section><section class="card full">
 <h2>CORE fund allocation</h2>
+<p class="note">Grouped by payout treatment selected in Assumptions. Both groups share the same CORE allocation total.</p>
 <div class="table-wrap"><table id="fundTable">
 <thead><tr><th>Fund</th><th>Value (£)</th><th>Allocation (%)</th><th>Defensive reserve</th><th>Details</th><th></th></tr></thead>
 <tbody></tbody>
@@ -774,7 +775,7 @@ The optimised expenditure is out of date because a material plan input has chang
 </div>
 <section class="card full" id="fundAssumptionsEditor">
 <h2>Fund assumptions</h2>
-<p class="note">These are nominal returns before inflation. Changes here feed directly into the Monte Carlo model and optimiser.</p>
+<p class="note">These are nominal total returns before inflation. Changes here feed directly into the Monte Carlo model and optimiser. Reset restores current library assumptions, including payout yield, frequency and variability where provided; it keeps payout treatment, stop age and allocation unchanged.</p>
 <div class="table-wrap">
 <table id="assumptionsFundTable">
 <thead>
@@ -793,7 +794,7 @@ The optimised expenditure is out of date because a material plan input has chang
 <section class="card full" id="distributionSettings">
 <h2>Fund distributions</h2>
 <p class="note">Optional. Expected return above is total return, including distributions. A payout is deducted from the fund and funds expenditure as it arrives. Choose what happens to unused year-end payouts in Strategy. Reinvest keeps the accumulation model.</p>
-<p class="note">Library covered-call payouts are editable planning estimates, not guaranteed dividends. Weekly distributions are grouped into monthly model periods; payouts may exceed total returns and erode capital.</p><div class="table-wrap"><table id="distributionFundTable"><thead><tr><th>Fund</th><th>Treatment</th><th>Yield (% p.a.)</th><th>Frequency</th><th>Payout variability (%)</th><th>Stop payouts at age</th></tr></thead><tbody></tbody></table></div>
+<p class="note">Library payouts are editable planning estimates, not guaranteed dividends. Weekly distributions are grouped into monthly model periods; payouts may exceed total returns and erode capital.</p><div class="table-wrap"><table id="distributionFundTable"><thead><tr><th>Fund</th><th>Treatment</th><th>Yield (% p.a.)</th><th>Frequency</th><th>Payout variability (%)</th><th>Stop payouts at age</th></tr></thead><tbody></tbody></table></div>
 <p class="note">Enter your own expected yield (not a guaranteed coupon). Variability is relative to the payout: 25% allows the payout to move with the simulated fund shock; 0% fixes the yield, not the cash amount. Stop age is optional; thereafter distributions are reinvested. Payouts are gross, before tax. Both Monte Carlo and Roadmap use actual modelled receipts as they arrive. Annual prefunding forecasts expected receipts conservatively; actual payout shortfalls may require extra withdrawals.</p>
 </section>
 <div class="alert"><strong>Investment-return figures are nominal, before inflation.</strong>
@@ -811,7 +812,7 @@ It does not model tax, trading costs, fund fees separately, intra-year tax timin
 The CORE trigger uses completed market returns including distributions, excluding withdrawals. Monte Carlo and Roadmap use the selected annual or monthly review frequency. Annual reviews reserve forecast spending cash at the start of the year, allowing for expected receipt dates; monthly reviews fund spending as it arises. Annual expenditure instalments are due at commencement and each anniversary. Income is paid from its start age up to, but not including, the end age. The Roadmap shows the year starting at the displayed age, through the modelled end age.
 </p>
 </section></div></div></main>
-<script src="js/engine-and-ui.js?v=7.2.4"></script><script src="js/fund-library.js?v=7.2.4-income-library"></script><script src="js/accumulation.js?v=7.2.4"></script><script src="js/diversification.js?v=7.2.4"></script>
+<script src="js/engine-and-ui.js?v=7.2.5"></script><script src="js/fund-library.js?v=7.2.5-income-library"></script><script src="js/accumulation.js?v=7.2.5"></script><script src="js/diversification.js?v=7.2.5"></script>
 <div class="drawer-backdrop" id="fundBackdrop"></div>
 <aside aria-hidden="true" class="drawer" id="fundDrawer">
 <button class="close small" id="closeFundDrawer" type="button">Close</button>
@@ -834,14 +835,14 @@ The CORE trigger uses completed market returns including distributions, excludin
 <p class="note" id="drawerSources"></p>
 <div class="alert"><strong>Important:</strong> expected return is a forward-looking planning assumption, not the fund's historical return and not a promise of future performance.</div>
 </aside>
-<script src="js/fund-research.js?v=7.2.4"></script>
-<script src="js/quick-actions.js?v=7.2.4"></script>
-<script src="js/simulation-history.js?v=7.2.4"></script>
-<script src="js/comparison.js?v=7.2.4"></script>
-<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.2.4 · Income Fund Library</footer>
-<script src="js/projects-and-storage.js?v=7.2.4"></script>
-<script src="js/dashboard.js?v=7.2.4"></script>
-<script src="js/results-feedback.js?v=7.2.4"></script>
+<script src="js/fund-research.js?v=7.2.5"></script>
+<script src="js/quick-actions.js?v=7.2.5"></script>
+<script src="js/simulation-history.js?v=7.2.5"></script>
+<script src="js/comparison.js?v=7.2.5"></script>
+<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.2.5 · Income Fund Groups</footer>
+<script src="js/projects-and-storage.js?v=7.2.5"></script>
+<script src="js/dashboard.js?v=7.2.5"></script>
+<script src="js/results-feedback.js?v=7.2.5"></script>
 <div aria-hidden="true" class="chart-modal hidden" id="chartModal">
 <div class="chart-modal-panel">
 <div class="chart-modal-header">
@@ -854,6 +855,6 @@ The CORE trigger uses completed market returns including distributions, excludin
 <canvas height="720" id="expandedChart" width="1400"></canvas>
 </div>
 </div>
-<script src="js/interactive-charts.js?v=7.2.4"></script>
-<script src="js/annual-review.js?v=7.2.4"></script><script src="js/live-review.js?v=7.2.4"></script><script src="js/workflow-7.js?v=7.2.4"></script><script src="js/expenditure-optimiser.js?v=7.2.4"></script></body>
+<script src="js/interactive-charts.js?v=7.2.5"></script>
+<script src="js/annual-review.js?v=7.2.5"></script><script src="js/live-review.js?v=7.2.5"></script><script src="js/workflow-7.js?v=7.2.5"></script><script src="js/expenditure-optimiser.js?v=7.2.5"></script></body>
 </html>

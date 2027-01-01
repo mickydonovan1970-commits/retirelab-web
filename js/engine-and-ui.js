@@ -153,6 +153,7 @@ function renderDistributionSettings(){
    const updateDisabled=()=>tr.querySelectorAll('input,.distribution-frequency').forEach(el=>el.disabled=mode.value!=='cash');
    updateDisabled();
    const commitDistribution=event=>{
+     const changedMode=distributionSettings(f).enabled!==(mode.value==='cash');
      f.distributionMode=mode.value;
      f.distributionYield=clamp(+tr.querySelector('.distribution-yield').value||0,0,100);
      f.distributionFrequency=frequency.value;
@@ -163,6 +164,7 @@ function renderDistributionSettings(){
        tr.querySelector('.distribution-variability').value=f.distributionVariability;
      }
      updateDisabled();
+     if(changedMode&&typeof renderFundAllocationRows==='function')renderFundAllocationRows();
      if(typeof scheduleProjectSave==='function')scheduleProjectSave();
    };
    // Commit directly on the controls, before any document-level UI refresh.
@@ -173,19 +175,32 @@ function renderDistributionSettings(){
    tbody.appendChild(tr);
  });
 }
+function resetFundAssumptionsToLibrary(f){
+  const item=typeof libraryFundById==='function'?libraryFundById(f.libraryId):null;
+  if(item){
+    f.defaultRet=item.ret;f.defaultVol=item.vol;f.defaultCorr=item.corr;
+    // Reset the assumptions, never the user's payout treatment, stop age or holding.
+    if(item.distributionMode){
+      f.distributionYield=item.distributionYield;
+      f.distributionFrequency=item.distributionFrequency;
+      f.distributionVariability=item.distributionVariability;
+    }
+  }
+  f.ret=f.defaultRet;f.vol=f.defaultVol;f.corr=f.defaultCorr;f.assumptionOverride=false;
+}
 function renderAssumptionsTable(){
   const body=document.querySelector('#assumptionsFundTable tbody');
   if(!body)return;
   body.innerHTML='';
   fundDefs.forEach((f,i)=>{
     const tr=document.createElement('tr');
-    const canReset=Number.isFinite(f.defaultRet)&&Number.isFinite(f.defaultVol)&&Number.isFinite(f.defaultCorr);
+    const canReset=(typeof libraryFundById==='function'&&!!libraryFundById(f.libraryId))||(Number.isFinite(f.defaultRet)&&Number.isFinite(f.defaultVol)&&Number.isFinite(f.defaultCorr));
     tr.innerHTML=`<td><strong>${f.name}</strong><small class="assumption-fund-meta">${f.category||'Custom fund'}${f.identifier?' · '+f.identifier:''}</small></td>
       <td><input class="assumption-input assumption-ret" data-i="${i}" type="number" step="0.1" value="${f.ret}"></td>
       <td><input class="assumption-input assumption-vol" data-i="${i}" type="number" min="0" step="0.1" value="${f.vol}"></td>
       <td><input class="assumption-input assumption-corr" data-i="${i}" type="number" min="0" max="0.99" step="0.01" value="${f.corr??0.8}"></td>
       <td><span class="confidence-pill">${fundConfidenceLabel(f)}</span></td>
-      <td>${canReset?`<button type="button" class="ghost small reset-fund-defaults" data-i="${i}">Reset</button>`:'—'}</td>`;
+      <td>${canReset?`<button type="button" class="ghost small reset-fund-defaults" data-i="${i}" title="Restore current library return, volatility, correlation and payout defaults; keep the chosen payout treatment and stop age">Reset</button>`:'—'}</td>`;
     body.appendChild(tr);
   });
   const markOverride=i=>{fundDefs[i].assumptionOverride=true};
@@ -203,7 +218,7 @@ function renderAssumptionsTable(){
   });
   document.querySelectorAll('.reset-fund-defaults').forEach(el=>el.onclick=e=>{
     const f=fundDefs[+e.currentTarget.dataset.i];
-    f.ret=f.defaultRet;f.vol=f.defaultVol;f.corr=f.defaultCorr;f.assumptionOverride=false;
+    resetFundAssumptionsToLibrary(f);
     renderAssumptionsTable();if(typeof updatePortfolioStatsV21==='function')updatePortfolioStatsV21();if(typeof scheduleProjectSave==='function')scheduleProjectSave();
   });
   if(typeof renderActiveFundResearch==='function')renderActiveFundResearch();
@@ -268,22 +283,41 @@ function drawPortfolioPie(){
  }
 }
 
-function renderFunds(){
- const tb=document.querySelector('#fundTable tbody');tb.innerHTML='';
- fundDefs.forEach((f,i)=>{
-  const tr=document.createElement('tr');
-  tr.innerHTML=`<td><strong>${f.name}</strong></td>
+function fundAllocationGroups(defs=fundDefs){
+ const groups=[{label:'Accumulating / reinvesting',key:'reinvest',indexes:[]},{label:'Distributing',key:'cash',indexes:[]}];
+ defs.forEach((f,i)=>groups[distributionSettings(f).enabled?1:0].indexes.push(i));
+ return groups.filter(group=>group.indexes.length);
+}
+function renderFundAllocationRows(){
+ const tb=document.querySelector('#fundTable tbody');if(!tb)return;
+ tb.replaceChildren();
+ const colours=portfolioPieColours(fundDefs.length+1);
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ fundAllocationGroups().forEach(group=>{
+  const heading=document.createElement('tr');
+  heading.className='fund-allocation-group '+group.key;
+  heading.innerHTML=`<th colspan="6">${group.label}</th>`;
+  tb.appendChild(heading);
+  group.indexes.forEach(i=>{
+  const f=fundDefs[i],tr=document.createElement('tr');
+  tr.className='fund-allocation-row';
+  tr.setAttribute('style','--fund-row:'+colours[i+1]);
+  tr.innerHTML=`<td><strong>${esc(f.name)}</strong></td>
   <td><input class="fund-value" data-i="${i}" type="number" min="0" step="1000" value="${f.value}"></td>
   <td><input class="fund-pct" data-i="${i}" type="number" min="0" max="100" step="0.1"></td>
   <td><label class="defensive-reserve-toggle" title="Use this fund before other CORE holdings when the defensive-reserve weak-year rule is selected"><input class="fund-defensive" data-i="${i}" type="checkbox" ${f.defensiveReserve?'checked':''}> <span>Reserve</span></label></td>
   <td><button type="button" class="ghost small fund-details-btn" data-i="${i}">Details</button></td>
   <td><button type="button" class="danger small remove-fund-btn" data-i="${i}" ${fundDefs.length<=1?'disabled':''}>Remove</button></td>`;
   tb.appendChild(tr);
+  });
  });
  bindFunds();updateFundDisplay();
+ if(typeof wireFundLinksV21==='function')wireFundLinksV21();
+}
+function renderFunds(){
+ renderFundAllocationRows();
  renderSalePriorities();
  renderAssumptionsTable();
- if(typeof wireFundLinksV21==='function')wireFundLinksV21();
  if(typeof updatePortfolioStatsV21==='function')updatePortfolioStatsV21();
 }function salePriority(value){
  const n=Number(value);return Number.isInteger(n)&&n>=1&&n<=4?n:4;
@@ -377,8 +411,8 @@ function bindFunds(){
  if(core>0)coreWeights=new Map(fundDefs.map(f=>[f,Math.max(0,+f.value||0)/core]));
  else coreWeights=new Map(fundDefs.filter(f=>coreWeights.has(f)).map(f=>[f,coreWeights.get(f)]));
  if(refreshInputs){
-   document.querySelectorAll('.fund-value').forEach((el,i)=>el.value=Math.round(fundDefs[i].value));
-   document.querySelectorAll('.fund-pct').forEach((el,i)=>el.value=core>0?(100*fundDefs[i].value/core).toFixed(2):'0.00');
+   document.querySelectorAll('.fund-value').forEach(el=>el.value=Math.round(fundDefs[+el.dataset.i].value));
+   document.querySelectorAll('.fund-pct').forEach(el=>el.value=core>0?(100*fundDefs[+el.dataset.i].value/core).toFixed(2):'0.00');
  }
  portfolioTotal.textContent=gbp(actualTotal);
  updateAllocationWarning();

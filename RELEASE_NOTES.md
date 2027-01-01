@@ -1,3 +1,13 @@
+# Release 7.2.5b — Artemis Global Income payout correction
+
+- Artemis Global Income I Inc GBP (GB00B5N99561): the original library ID is retained. New holdings default to cash distributions. Artemis reported 2.62% historic yield at 30 November 2026 and payments on 31 March and 30 September. Editable planning assumptions: 2.6% annualised payout, six-monthly, 20% relative payout variability.
+- Artemis Global Income I Acc GBP (GB00B5ZX1M70): a separate accumulation entry. Both classes retain the existing 7.5% nominal total-return, 15.5% volatility and 0.88 correlation assumptions. These are provisional scenarios, not forecasts. Total return includes dividends. The share classes share nearly identical market shocks, not independent diversification.
+- Six-monthly payout scheduling is now supported in the model, at months 6 and 12 of each model year. It does not replicate the exact calendar payment dates or unequal historical instalments.
+- Saved plans retain their existing holdings and distribution treatment. A legacy I Inc holding with no payout settings is loaded as reinvested, with the new payout inputs prefilled; choose Fund living expenses first to activate them. Any explicitly saved settings, including a zero yield, are preserved. Use Assumptions → Reset if the payout assumptions need restoring, then select cash treatment. Historic results are unchanged; rerun after changing treatment.
+- Source: [Artemis Global Income Fund](https://www.artemisfunds.com/en-gb/professional/funds/global-income-fund/) (share-class identifiers, 2.62% historic yield and payment schedule).
+
+---
+
 # Release 7.2.5a — Artemis share classes
 
 - I Acc GBP (GB00BJXPPH66): original identifier and fund ID retained, explicit accumulation label. Existing custom assumptions and payout treatment are not changed.

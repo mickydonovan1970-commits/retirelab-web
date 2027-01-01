@@ -1,4 +1,4 @@
-# RetireLab 7.2.5a
+# RetireLab 7.2.5b
 
 Retirement Decision Laboratory — distribution-aware planning and annual reviews.
 
@@ -6,6 +6,11 @@ Retirement Decision Laboratory — distribution-aware planning and annual review
 Unzip this package and copy its **contents** into the existing retirelab-web repository, replacing matching files. Keep index.html in the root and preserve the css/ and js/ folders. Commit and push with GitHub Desktop. Refresh the deployed site after GitHub Pages finishes.
 
 Existing local projects and simulation histories use the same storage key. Export important projects before upgrading. Confirmed annual reviews are stored with the project, not sent to a service.
+
+## 7.2.5b — Artemis Global Income payout correction
+- Separate I Inc GBP and I Acc GBP profiles, with a 2.6% editable six-monthly payout for I Inc. New I Inc holdings default to cash spending and appear under Distributing.
+- Existing legacy I Inc holdings keep their original cash/reinvest treatment; missing payout inputs are prefilled. To activate cash payouts, use Assumptions → Fund distributions → Fund living expenses first. Reset restores the library yield/frequency/variability if needed; weights are unchanged.
+- Six-monthly payout timing is supported in the funding engine and displays (months 6 and 12 of each model year).
 
 ## 7.2.5a — Artemis share classes
 - Existing Artemis Short-Duration Strategic Bond Fund now explicitly labelled I Acc GBP (same library identity and risk assumptions). I Dist GBP added with 5.0% editable quarterly payout. Both share classes have nearly identical simulated market shocks if held together.

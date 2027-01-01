@@ -1,20 +1,20 @@
 
 const fundDefs=[
 {id:'fund-orbis-balanced',libraryId:'orbis-balanced',name:'Orbis Global Balanced',value:40500,ret:7.0,vol:10.5,corr:0.72,defaultRet:7.0,defaultVol:10.5,defaultCorr:0.72,category:'Defensive / Flexible',profile:'orbis'},
-{id:'fund-artemis-global-income',libraryId:'artemis-global-income',name:'Artemis Global Income',value:40500,ret:7.5,vol:15.5,corr:0.88,defaultRet:7.5,defaultVol:15.5,defaultCorr:0.88,category:'Income',profile:'artemis'},
+{id:'fund-artemis-global-income-acc',libraryId:'artemis-global-income-acc',name:'Artemis Global Income Fund I Acc GBP',value:40500,ret:7.5,vol:15.5,corr:0.88,defaultRet:7.5,defaultVol:15.5,defaultCorr:0.88,category:'Income',profile:'artemis'},
 {id:'fund-bny-global-income',libraryId:'bny-global-income',name:'BNY Mellon Global Income',value:40500,ret:7.3,vol:14.5,corr:0.86,defaultRet:7.3,defaultVol:14.5,defaultCorr:0.86,category:'Income',profile:'bny'},
 {id:'fund-lg-global-100',libraryId:'lg-global-100',name:'L&G Global 100 Index Trust',value:40500,ret:7.5,vol:16.5,corr:0.86,defaultRet:7.5,defaultVol:16.5,defaultCorr:0.86,category:'Global Equity',profile:'lg'}
 ];
 // Distribution yield is part of total return, never an extra investment return.
 function distributionSettings(f){
  // Weekly distributions are grouped into monthly cash-flow periods.
- const payments={weekly:12,monthly:12,quarterly:4,annual:1};
+ const payments={weekly:12,monthly:12,quarterly:4,semiannual:2,annual:1};
  const frequency=payments[f.distributionFrequency]?f.distributionFrequency:'quarterly';
  return {enabled:f.distributionMode==='cash',yield:clamp(Number(f.distributionYield)||0,0,100)/100,
    frequency,payments:payments[frequency],variability:clamp(Number(f.distributionVariability)||0,0,100)/100,
    endAge:f.distributionEndAge==null||f.distributionEndAge===''?Infinity:Number(f.distributionEndAge)};
 }
-function payoutFrequencyLabel(frequency){return frequency==='weekly'?'weekly (modelled monthly)':(frequency||'quarterly')}
+function payoutFrequencyLabel(frequency){return frequency==='weekly'?'weekly (modelled monthly)':frequency==='semiannual'?'six-monthly':(frequency||'quarterly')}
 function distributionPayout(settings,openingValue,grossValue,shock,age,month){
  if(!settings.enabled||settings.yield<=0||age>=settings.endAge||month%(12/settings.payments)!==0)return 0;
  // Payout uncertainty is a relative variation in yield, using the existing fund shock.
@@ -153,7 +153,7 @@ function renderDistributionSettings(){
    tr.innerHTML=`<td><strong>${esc(f.name)}</strong></td>
    <td><select class="distribution-mode" aria-label="Distribution treatment for ${esc(f.name)}"><option value="reinvest">Reinvest / accumulation</option><option value="cash">Fund living expenses first</option></select></td>
    <td><input class="distribution-yield" aria-label="Annual distribution yield" type="number" min="0" max="100" step=".1" value="${d.yield*100}"></td>
-   <td><select class="distribution-frequency" aria-label="Payment frequency"><option value="weekly">Weekly (modelled monthly)</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annually</option></select></td>
+   <td><select class="distribution-frequency" aria-label="Payment frequency"><option value="weekly">Weekly (modelled monthly)</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="semiannual">Six-monthly</option><option value="annual">Annually</option></select></td>
    <td><input class="distribution-variability" aria-label="Relative payout variability percentage" type="number" min="0" max="100" step="1" value="${d.variability*100}"></td>
    <td><input class="distribution-end" aria-label="Stop cash distributions at age" type="number" min="0" max="120" step="1" placeholder="No end" value="${Number.isFinite(d.endAge)?d.endAge:''}"></td>`;
    const mode=tr.querySelector('.distribution-mode'),frequency=tr.querySelector('.distribution-frequency');

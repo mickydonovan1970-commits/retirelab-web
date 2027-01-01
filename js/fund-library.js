@@ -993,7 +993,7 @@ const FUND_LIBRARY=[
   },
   {
     "id": "artemis-global-income",
-    "name": "Artemis Global Income",
+    "name": "Artemis Global Income Fund I Inc GBP",
     "provider": "Artemis",
     "category": "Income",
     "type": "Active global equity income",
@@ -1002,7 +1002,36 @@ const FUND_LIBRARY=[
     "vol": 15.5,
     "corr": 0.88,
     "popular": true,
-    "description": "Contrarian global dividend portfolio with a value bias."
+    "description": "Income share class of a contrarian global dividend portfolio with a value bias. Artemis reported a 2.62% historic yield at 30 November 2026, with payments on 31 March and 30 September. RetireLab uses an editable 2.6% annualised payout in two equal-rate six-monthly model periods; actual instalments vary. Total return includes dividends.",
+    "source": "https://www.artemisfunds.com/en-gb/professional/funds/global-income-fund/",
+    "reviewed": "1 January 2027",
+    "exposureGroup": "Global equity income",
+    "shareClassGroup": "artemis-global-income",
+    "shareClass": "distribution",
+    "distributionMode": "cash",
+    "distributionYield": 2.6,
+    "distributionFrequency": "semiannual",
+    "distributionVariability": 20,
+    "planningConfidence": "provisional"
+  },
+  {
+    "id": "artemis-global-income-acc",
+    "name": "Artemis Global Income Fund I Acc GBP",
+    "provider": "Artemis",
+    "category": "Income",
+    "type": "Active global equity income",
+    "identifier": "GB00B5ZX1M70",
+    "ret": 7.5,
+    "vol": 15.5,
+    "corr": 0.88,
+    "popular": true,
+    "description": "Accumulation share class of the same global dividend portfolio as I Inc GBP; income is reinvested within the fund. Existing nominal total-return and risk assumptions retained.",
+    "source": "https://www.artemisfunds.com/en-gb/professional/funds/global-income-fund/",
+    "reviewed": "1 January 2027",
+    "exposureGroup": "Global equity income",
+    "shareClassGroup": "artemis-global-income",
+    "shareClass": "accumulation",
+    "planningConfidence": "provisional"
   },
   {
     "id": "bny-global-income",
@@ -1120,7 +1149,17 @@ function libraryFundById(id){return FUND_LIBRARY.find(f=>f.id===id)||null}
 // Rename only the legacy library label on a loaded working plan, not custom names or saved histories.
 function currentLibraryFundName(f){
  if(f.libraryId==='artemis-short-duration-strategic-bond'&&f.name==='Artemis Short-Duration Strategic Bond Fund')return libraryFundById(f.libraryId).name;
+ if(f.libraryId==='artemis-global-income'&&f.name==='Artemis Global Income')return libraryFundById(f.libraryId).name;
  return f.name||'Unnamed fund';
+}
+// Legacy Artemis Income was modelled as reinvested despite its income-class ISIN.
+// Prefill missing payout inputs on load, but never silently change its cash-flow treatment.
+function legacyLibraryPayoutDefaults(f){
+ if(f.libraryId!=='artemis-global-income'||f.distributionMode!=null)return {};
+ const item=libraryFundById(f.libraryId);
+ return {distributionMode:'reinvest',distributionYield:f.distributionYield??item.distributionYield,
+  distributionFrequency:f.distributionFrequency??item.distributionFrequency,
+  distributionVariability:f.distributionVariability??item.distributionVariability};
 }
 function activeLibraryIds(){return new Set(fundDefs.map(f=>f.libraryId).filter(Boolean))}
 function libraryProfileForFund(fund){
@@ -1176,9 +1215,9 @@ function addLibraryFund(id){
 function retireLabLibraryDiagnostic(){
  const found=FUND_LIBRARY.some(f=>f.id==='jupiter-merian-global-equity-absolute-return');
  const categories=FUND_CATEGORY_ORDER.includes('Absolute Return');
- console.info('[RetireLab Fund Library]',{version:'7.2.5a',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
+ console.info('[RetireLab Fund Library]',{version:'7.2.5b',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
  const tree=document.getElementById('fundLibraryTree');
- if(tree && found && categories){tree.dataset.libraryVersion='7.2.5a';}
+ if(tree && found && categories){tree.dataset.libraryVersion='7.2.5b';}
 }
 retireLabLibraryDiagnostic();
 function renderFundLibrary(){

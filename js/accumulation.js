@@ -26,7 +26,7 @@ function applyAccumulationState(state){
  [['accumulationCurrentAge','currentAge'],['accumulationRetirementAge','retirementAge'],['accumulationCurrentPot','currentPot'],['accumulationMonthlyContribution','monthlyContribution'],['accumulationContributionEndAge','contributionEndAge'],['retirementPotOverride','overridePot']].forEach(([id,key])=>{if($(id)&&state[key]!==undefined)$(id).value=state[key]});
  if($('accumulationIndexContributions'))$('accumulationIndexContributions').checked=!!state.indexContributions;
  if($('useAccumulationMedian'))$('useAccumulationMedian').checked=state.useMedian!==false;
- if(Array.isArray(state.funds)&&state.funds.length)accumulationFunds.splice(0,accumulationFunds.length,...state.funds.map(f=>({...f,allocation:Number(f.allocation)||0,ret:Number(f.ret)||0,vol:Math.max(0,Number(f.vol)||0),corr:Math.max(0,Math.min(.99,Number(f.corr)||.8))})));
+ if(Array.isArray(state.funds)&&state.funds.length)accumulationFunds.splice(0,accumulationFunds.length,...state.funds.map(f=>({...f,name:typeof currentLibraryFundName==='function'?currentLibraryFundName(f):(f.name||'Unnamed fund'),allocation:Number(f.allocation)||0,ret:Number(f.ret)||0,vol:Math.max(0,Number(f.vol)||0),corr:Math.max(0,Math.min(.99,Number(f.corr)||.8))})));
  accumulationResult=state.result||null;
  renderAll();
 }
@@ -68,7 +68,7 @@ function runProjection(){
  const start=num('accumulationCurrentAge'),retire=num('accumulationRetirementAge');if(retire<=start){alert('Planned retirement age must be later than current age.');return}
  if(Math.abs(allocationTotal()-100)>.1){alert('Accumulation allocations must total 100%.');return}
  const years=Math.ceil(retire-start),sims=Math.max(1000,Math.min(25000,Number($('simCount')?.value)||10000)),seed=Number($('seed')?.value)||2026,inflMean=(Number($('inflMean')?.value)||2.5)/100,inflVol=(Number($('inflVol')?.value)||0)/100;
- const weights=accumulationFunds.map(f=>f.allocation/100),n=weights.length,C=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>i===j?1:Math.sqrt(accumulationFunds[i].corr*accumulationFunds[j].corr))),L=chol(C),rng=rand(seed+6900),byYear=Array.from({length:years+1},()=>[]),finals=[];
+ const weights=accumulationFunds.map(f=>f.allocation/100),n=weights.length,C=buildCorrelationMatrix(accumulationFunds),L=chol(C),rng=rand(seed+6900),byYear=Array.from({length:years+1},()=>[]),finals=[];
  const initial=Math.max(0,num('accumulationCurrentPot')),baseMonthly=Math.max(0,num('accumulationMonthlyContribution')),endAge=num('accumulationContributionEndAge'),indexContrib=$('accumulationIndexContributions').checked;
  let totalNominalContrib=initial;
  for(let sim=0;sim<sims;sim++){

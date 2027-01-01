@@ -50,11 +50,19 @@ function settleDistributionIncome(ledger,funds,policy){
  return {bridge:policy==='reinvest'?0:amount,reinvested:policy==='reinvest'?amount:0};
 }
 
-function buildCorrelationMatrix(){
- const n=fundDefs.length;
+function buildCorrelationMatrix(defs=fundDefs){
+ const n=defs.length;
+ const group=f=>typeof libraryFundById==='function'?libraryFundById(f.libraryId)?.shareClassGroup:undefined;
  return Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>{
    if(i===j)return 1;
-   return Math.max(0,Math.min(.99,Math.sqrt((fundDefs[i].corr??.8)*(fundDefs[j].corr??.8))));
+   const a=defs[i].corr??.8,b=defs[j].corr??.8;
+   const common=Math.sqrt(a*b);
+   // Share classes of one underlying portfolio also share its idiosyncratic return shock.
+   // Keep the original market-factor loadings; the added residual correlation is PSD.
+   if(group(defs[i])&&group(defs[i])===group(defs[j])){
+     return Math.min(.999,common+.99*Math.sqrt((1-a)*(1-b)));
+   }
+   return Math.max(0,Math.min(.99,common));
  }));
 }
 let suggestedAllocation=null;

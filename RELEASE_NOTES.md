@@ -1,3 +1,13 @@
+# Release 7.2.5a — Artemis share classes
+
+- I Acc GBP (GB00BJXPPH66): original identifier and fund ID retained, explicit accumulation label. Existing custom assumptions and payout treatment are not changed.
+- I Dist GBP (GB00BJXPPJ80): 4.6% nominal total return, 4.5% volatility, 0.22 correlation proxy, 5.0% quarterly distribution yield (annualised), 15% relative payout variability. All are editable provisional scenario assumptions. The 5.0% payout is based on Artemis' 5.02% published distribution yield at 30 November 2026. The payout is part of total return; if it consistently exceeds total return, nominal capital can erode. 4.6%, 4.5%, 0.22 match the existing accumulation version's assumptions, not a new calibration.
+- Both classes invest in the same underlying fund. When held together, their idiosyncratic return shocks have 0.99 correlation in addition to a common market factor; their total return correlations are approximately 0.99 at default settings. Applies in retirement and accumulation; other fund correlations are unchanged. Diversification metadata groups the two classes.
+- Existing plans preserve holdings, IDs, payouts and other inputs; the unqualified legacy name is updated on load, past simulation records unchanged.
+- Sources: [Artemis fund page](https://www.artemisfunds.com/en-gb/individual/funds/short-duration-strategic-bond-fund/) (identifiers and yield); [AJ Bell income share class](https://www.ajbell.co.uk/market-research/FUND%3ABJXPPJ8) (quarterly income).
+
+---
+
 # Release 7.2.5 — Expanded income library and fund grouping
 
 ## Editable income planning profiles (reviewed 1 January 2027)

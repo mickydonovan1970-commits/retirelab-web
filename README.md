@@ -1,4 +1,4 @@
-# RetireLab 7.2.5
+# RetireLab 7.2.5a
 
 Retirement Decision Laboratory — distribution-aware planning and annual reviews.
 
@@ -6,6 +6,10 @@ Retirement Decision Laboratory — distribution-aware planning and annual review
 Unzip this package and copy its **contents** into the existing retirelab-web repository, replacing matching files. Keep index.html in the root and preserve the css/ and js/ folders. Commit and push with GitHub Desktop. Refresh the deployed site after GitHub Pages finishes.
 
 Existing local projects and simulation histories use the same storage key. Export important projects before upgrading. Confirmed annual reviews are stored with the project, not sent to a service.
+
+## 7.2.5a — Artemis share classes
+- Existing Artemis Short-Duration Strategic Bond Fund now explicitly labelled I Acc GBP (same library identity and risk assumptions). I Dist GBP added with 5.0% editable quarterly payout. Both share classes have nearly identical simulated market shocks if held together.
+- Saved holdings and their settings are retained; only the old default label is updated on load.
 
 ## 7.2.5 — Expanded income library and fund grouping
 - Nine additional income share classes and trusts, with editable payout frequency, yield and provisional net nominal total-return/risk assumptions.

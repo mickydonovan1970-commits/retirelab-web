@@ -64,7 +64,7 @@ function applyPlanSnapshot(d){
     fundDefs.splice(0,fundDefs.length,...d.funds.map(f=>({
       ...f,
       id:f.id||('fund-'+Date.now()+'-'+Math.random().toString(36).slice(2,7)),
-      name:f.name||'Unnamed fund',
+      name:typeof currentLibraryFundName==='function'?currentLibraryFundName(f):(f.name||'Unnamed fund'),
       value:+f.value||0,
       ret:Number(f.ret)||0,
       vol:Math.max(0,Number(f.vol)||0),

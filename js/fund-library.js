@@ -1032,7 +1032,7 @@ const FUND_LIBRARY=[
   },
   {
     "id": "artemis-short-duration-strategic-bond",
-    "name": "Artemis Short-Duration Strategic Bond Fund",
+    "name": "Artemis Short-Duration Strategic Bond Fund I Acc GBP",
     "provider": "Artemis",
     "category": "Bonds and Cash",
     "type": "Active short-duration strategic bond fund",
@@ -1041,7 +1041,35 @@ const FUND_LIBRARY=[
     "vol": 4.5,
     "corr": 0.22,
     "popular": true,
-    "description": "Flexible global bond strategy with aggregate portfolio duration below four years and most currency exposure hedged to sterling."
+    "description": "Accumulation share class: bond income is reinvested. Flexible global bond strategy with aggregate portfolio duration below four years and most currency exposure hedged to sterling. Same underlying portfolio as I Dist GBP.",
+    "exposureGroup": "Artemis Short-Duration Strategic Bond",
+    "shareClassGroup": "artemis-short-duration-strategic-bond",
+    "shareClass": "accumulation",
+    "source": "https://www.artemisfunds.com/en-gb/individual/funds/short-duration-strategic-bond-fund/",
+    "reviewed": "1 January 2027"
+  },
+  {
+    "id": "artemis-short-duration-strategic-bond-dist",
+    "name": "Artemis Short-Duration Strategic Bond Fund I Dist GBP",
+    "provider": "Artemis",
+    "category": "Bonds and Cash",
+    "type": "Active short-duration strategic bond fund",
+    "identifier": "GB00BJXPPJ80",
+    "ret": 4.6,
+    "vol": 4.5,
+    "corr": 0.22,
+    "popular": true,
+    "description": "Distributing share class of the same underlying short-duration bond portfolio as I Acc GBP. Quarterly cash income; Artemis reported a 5.02% distribution yield on 30 November 2026. The 5.0% planning payout is editable, not guaranteed. The same 4.6% nominal total-return assumption is retained; a sustained 5.0% yield can imply nominal capital erosion.",
+    "exposureGroup": "Artemis Short-Duration Strategic Bond",
+    "shareClassGroup": "artemis-short-duration-strategic-bond",
+    "shareClass": "distribution",
+    "source": "https://www.artemisfunds.com/en-gb/individual/funds/short-duration-strategic-bond-fund/ · https://www.ajbell.co.uk/market-research/FUND%3ABJXPPJ8",
+    "reviewed": "1 January 2027",
+    "distributionMode": "cash",
+    "distributionYield": 5.0,
+    "distributionFrequency": "quarterly",
+    "distributionVariability": 15,
+    "planningConfidence": "provisional"
   },
   {
     "id": "vanguard-global-bond",
@@ -1089,6 +1117,11 @@ const FUND_CATEGORY_ORDER=['Popular','Global Equity','US Equity','UK Equity','Eu
 window.FUND_CATEGORY_ORDER=FUND_CATEGORY_ORDER;
 
 function libraryFundById(id){return FUND_LIBRARY.find(f=>f.id===id)||null}
+// Rename only the legacy library label on a loaded working plan, not custom names or saved histories.
+function currentLibraryFundName(f){
+ if(f.libraryId==='artemis-short-duration-strategic-bond'&&f.name==='Artemis Short-Duration Strategic Bond Fund')return libraryFundById(f.libraryId).name;
+ return f.name||'Unnamed fund';
+}
 function activeLibraryIds(){return new Set(fundDefs.map(f=>f.libraryId).filter(Boolean))}
 function libraryProfileForFund(fund){
   const item=libraryFundById(fund.libraryId);
@@ -1143,9 +1176,9 @@ function addLibraryFund(id){
 function retireLabLibraryDiagnostic(){
  const found=FUND_LIBRARY.some(f=>f.id==='jupiter-merian-global-equity-absolute-return');
  const categories=FUND_CATEGORY_ORDER.includes('Absolute Return');
- console.info('[RetireLab Fund Library]',{version:'7.2.5',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
+ console.info('[RetireLab Fund Library]',{version:'7.2.5a',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
  const tree=document.getElementById('fundLibraryTree');
- if(tree && found && categories){tree.dataset.libraryVersion='7.2.5';}
+ if(tree && found && categories){tree.dataset.libraryVersion='7.2.5a';}
 }
 retireLabLibraryDiagnostic();
 function renderFundLibrary(){

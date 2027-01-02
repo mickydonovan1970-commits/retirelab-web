@@ -12,7 +12,7 @@
  let draft=null,context=null;
  function strategySignature(){
    const p=serialise();
-   return JSON.stringify({basics:p.basics,funds:p.funds,incomes:p.incomes,expenses:p.expenses,currency:window.getRetireLabCurrency()});
+   return JSON.stringify({basics:p.basics,funds:p.funds,incomes:p.incomes,expenses:p.expenses,annuities:p.annuities,currency:window.getRetireLabCurrency()});
  }
  function policySummary(){
    const inp=getInputs();
@@ -20,6 +20,7 @@
    const strong={trigger_amount:'Sell up to trigger-sized gain',actual_gain:'Sell up to actual gain',all_core:'CORE first for full shortfall'};
    $('livePolicySummary').textContent='Loaded strategy: '+(inp.weakPriorityEnabled&&inp.badYearRule==='cash_defensive'?'Cash → CORE by priority':weak[inp.badYearRule])+' after a weak year ('+salePolicyText(inp,false)+'); '+strong[inp.goodYearRule]+' after a strong year ('+salePolicyText(inp,true)+'). Trigger '+pctLocal(inp.trigger)+' · Bridge Cash refill '+(inp.cashRefillEnabled?'on':'off')+'. Confirmed reviews retain a snapshot of these rules.';
    if(fundDefs.some(f=>distributionSettings(f).enabled&&distributionSettings(f).yield>0))$('livePolicySummary').textContent+=' The annual funding estimate allows for expected distributions and their receipt dates. Future payouts are uncertain; any extra withdrawals are shown separately.';
+   if(inp.annuities?.length)$('livePolicySummary').textContent+=' Annuity contracts are supported by Monte Carlo and the projected Roadmap. Actual-holdings funding instructions are not yet available for plans containing annuities.';
    if(inp.reviewFrequency!=='annual')$('livePolicySummary').textContent+=' Monthly mode: this tool shows a projection from actual balances; only annual funding reviews can be confirmed and recorded.';
  }
  function updateYearFields(){
@@ -73,6 +74,7 @@
        throw new Error('The loaded strategy changed. Reset inputs from plan before calculating.');
      }
      const inp=getInputs(),age=amount('liveAge');
+     if(inp.annuities?.length)throw new Error('Actual-holdings funding instructions are not yet supported with annuity contracts. Use the projected Roadmap, or keep an existing pension in Income.');
      if(!Number.isInteger(age)||age<Math.ceil(inp.currentAge)||age>=inp.endAge)throw new Error('Review age must be a whole age within the retirement plan.');
      if(!allocationIsValid())throw new Error('The target CORE fund allocation must total 100%.');
      const funds=[...$('liveHoldings').querySelectorAll('input')].map(e=>{const v=Number(e.value);if(e.value===''||!Number.isFinite(v)||v<0)throw new Error('Enter a valid value for every holding.');return v});

@@ -43,6 +43,7 @@ function buildSimulationSummary(){
     ...fundDefs.filter(f=>f.distributionMode==="cash").map(f=>f.name+": "+(f.distributionYield||0)+"% payout, "+payoutFrequencyLabel(f.distributionFrequency)+", "+(f.distributionVariability||0)+"% relative variability"+(f.distributionEndAge!=null?", reinvest from age "+f.distributionEndAge:"")),
     ...fundDefs.filter(f=>f.distributionMode==="reinvest"&&Number(f.distributionYield)>0).map(f=>f.name+": reinvest / accumulation (no cash payouts)"),
     ...(fundDefs.some(f=>distributionSettings(f).enabled&&distributionSettings(f).yield>0)?["Distributions fund expenditure first; year-end surplus "+(inp.distributionSurplusPolicy==="reinvest"?"reinvested in paying funds":"added to Bridge Cash")]:[]),
+    ...inp.annuities.map(a=>a.name+': '+(a.funding==='portfolio'?gbp(a.purchaseCost)+' portfolio purchase at '+a.purchaseAge:'outside starting portfolio')+' · '+gbp(a.annualIncome)+'/yr from '+a.incomeAge+' · '+(a.type==='lifetime'?'lifetime':gbp(a.maturityCapital)+' maturity at '+Number(annuityMaturityAge(a).toFixed(2)))+(a.escalation==='fixed'?' · '+a.escalationPct+'% annual escalation':a.escalation==='inflation'?' · inflation-linked income':'')),
     `Objective: ${gbp(inp.objectiveTarget)} at age ${inp.objectiveAge}`,
     `Cash: ${gbp(inp.cashStart)}`,
     `Trigger: ${(+cashTrigger.value||0).toFixed(1)}%`,
@@ -155,7 +156,7 @@ function renderSimulationHistory(){
     card.innerHTML=`
       <div class="sim-card-header">
         <div>
-          <div class="sim-card-heading"><span class="sim-card-title" title="${escapeSimulationText(simulationDisplayName(record))}">${escapeSimulationText(simulationDisplayName(record))}</span><span class="sim-card-time">${record.time}</span></div>
+          <div class="sim-card-heading"><span class="sim-card-title" title="${escapeSimulationText(simulationDisplayName(record))}">${escapeSimulationText(simulationDisplayName(record))}</span><span class="sim-card-time">${escapeSimulationText(record.time||"")}</span></div>
         </div>
         <div class="sim-card-actions">
           <button type="button" class="rename-simulation-btn small">Rename</button>
@@ -165,6 +166,7 @@ function renderSimulationHistory(){
       </div>
       <div class="sim-card-body">
         ${record.distributionFirstYear!=null?"<p class=\"note\">First-year median distributions: <strong>"+gbp(record.distributionFirstYear)+"</strong> · Direct funding coverage: <strong>"+pct(record.distributionCoverage)+"</strong></p>":""}
+        ${record.annuityFirstYear!=null?'<p class="note">Annuity income, first year: <strong>'+gbp(record.annuityFirstYear)+'</strong> · maturity received: <strong>'+gbp(record.annuityMaturityReceived)+'</strong> · remaining maturity contract: <strong>'+gbp(record.annuityOutstanding)+'</strong> · purchases funded: <strong>'+pct(record.annuityPurchaseSuccess)+'</strong></p>':""}
         <div class="sim-metrics">
           <div class="sim-metric"><div class="k">Objective met</div><div class="v">${pct(record.objectiveMet)}</div></div>
           <div class="sim-metric"><div class="k">Median vs target</div><div class="v">${gbp(record.objectiveMedian-record.objectiveTarget)}</div></div>
@@ -176,7 +178,7 @@ function renderSimulationHistory(){
         </div>
         <div class="chart-toolbar"><button type="button" class="ghost small expand-history-chart">Expand chart</button></div>
         <canvas class="sim-chart" width="1000" height="260"></canvas>
-        <div class="sim-summary">${record.summary}</div>
+        <div class="sim-summary">${escapeSimulationText(record.summary||"")}</div>
       </div>`;
     host.appendChild(card);
 
@@ -243,6 +245,7 @@ function snapshotSimulationResult(result){
     medianCash:result.medianCash,
     distributionFirstYear:result.distributionFirstYear,
     distributionCoverage:result.distributionCoverage,
+    annuityFirstYear:result.annuityFirstYear,annuityMaturityReceived:result.annuityMaturityReceived,annuityOutstanding:result.annuityOutstanding,annuityEndIncome:result.annuityEndIncome,annuityPurchaseSuccess:result.annuityPurchaseSuccess,
     summary:buildSimulationSummary(),
     plan:cloneSimple(serialise()),
     chartPoints

@@ -1,3 +1,15 @@
+# Release 7.3 — User Defined Annuities
+
+- Added the independent Annuities section and persistent reusable contract library, with per-plan contract copies and project export/import support.
+- Supports portfolio-funded and already/outside-funded contracts, initial and deferred purchases, income commencement, monthly/quarterly/six-monthly/annual payments, fixed term and lifetime, annual fixed or model-inflation indexation, and fixed or indexed maturity capital.
+- Initial purchases reduce CORE without double-deducting the starting portfolio; future purchases use Bridge Cash then proportional CORE sales. Unaffordable purchases fail without phantom contract payments. Purchased capital is excluded from all CORE sale/rebalance/return/volatility logic.
+- Maturity at the exact age boundary appears in Bridge Cash, including the final simulation boundary. The accessible-wealth objective excludes locked future maturity capital. Separate result and comparison metrics report annuity income, maturity receipts, remaining active maturity amounts and scheduled-purchase funding.
+- Project loading, old simulation snapshots, Roadmap, allocation and expenditure optimisers, and existing Income-based pensions retain compatibility. Contract-free seeded Monte Carlo results matched 7.2.5c exactly in both review modes. 
+- Actual-holdings Live Review instructions are intentionally blocked for annuity plans pending contract-event reconciliation; existing plans without new contracts are unaffected. No insurer-default, mortality/survivor or tax modelling; terms are user-defined scenarios, indexed amounts use model inflation and dates are rounded to model months.
+- Regression validation covered exact age-65 maturity with £90k purchase and £4,050/year, fully annuitised liquidity success and pre-maturity shortfalls, deferred purchase success/failure, external lifetime income, escalation, partial-year/quarterly timing, maturity-driven annual prefunding, export/import and template retention. UI logic tested using a DOM stub, not a full browser.
+
+---
+
 # Release 7.2.5c — Persistent User Defined funds
 
 - Add a reusable User Defined category to both fund libraries. Creation and explicit edits save profile assumptions locally (including cash/reinvest treatment, yield, payment frequency, variability and stop age). Removing a holding no longer removes the library entry.

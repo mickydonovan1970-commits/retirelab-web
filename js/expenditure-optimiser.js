@@ -77,7 +77,8 @@ async function optimise(){
    alert('The simulation engine is not available.');
    return;
  }
- if(typeof totalCore==='function'&&totalCore()<=0){
+ if(!validateAnnuitiesForRun())return;
+ if(typeof totalCore==='function'&&totalCore()<=0&&!annuityContracts.length){
    alert('Enter a CORE portfolio value before optimising expenditure.');
    return;
  }

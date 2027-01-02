@@ -4,14 +4,14 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
-<title>RetireLab 7.2.5c</title>
-<link href="css/style-1.css?v=7.2.5c" rel="stylesheet"/>
-<link href="css/style-2.css?v=7.2.5c" rel="stylesheet"/>
-<link href="css/style-3.css?v=7.2.5c" rel="stylesheet"/>
-<link href="css/style-4.css?v=7.2.5c" rel="stylesheet"/>
-<link href="css/style-5.css?v=7.2.5c" rel="stylesheet"/><link href="css/annual-review.css?v=7.2.5c" rel="stylesheet"/></head>
+<title>RetireLab 7.3</title>
+<link href="css/style-1.css?v=7.3" rel="stylesheet"/>
+<link href="css/style-2.css?v=7.3" rel="stylesheet"/>
+<link href="css/style-3.css?v=7.3" rel="stylesheet"/>
+<link href="css/style-4.css?v=7.3" rel="stylesheet"/>
+<link href="css/style-5.css?v=7.3" rel="stylesheet"/><link href="css/annual-review.css?v=7.3" rel="stylesheet"/></head>
 <body>
-<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.2.5c</p></header><nav aria-label="RetireLab sections" class="tabbar">
+<header><h1>RetireLab</h1><p>Retirement Decision Laboratory · Release 7.3</p></header><nav aria-label="RetireLab sections" class="tabbar">
 <button class="tabbtn active" data-tab="dashboard" type="button">Dashboard</button>
 <button class="tabbtn" data-tab="income" type="button">Income</button>
 <button class="tabbtn" data-tab="expenditure" type="button">Expenditure</button>
@@ -243,7 +243,7 @@ The optimised expenditure is out of date because a material plan input has chang
 <h2>Portfolio structure</h2>
 <div class="portfolio-structure-grid">
 <div class="portfolio-structure-controls">
-<div class="fields" id="portfolioStructureFields"><div><label>Total SIPP value (£)</label><input id="sippTotal" min="0" step="1000" type="number" value="210000"/></div><div><label>Starting SIPP cash (£)</label><input id="cashStart" min="0" step="1000" type="number" value="48000"/></div><div><label>Calculated CORE value (£)</label><input id="calculatedCore" readonly="" type="text" value="£162,000"/></div></div>
+<div class="fields" id="portfolioStructureFields"><div><label>Total SIPP before annuity purchases (£)</label><input id="sippTotal" min="0" step="1000" type="number" value="210000"/></div><div><label>Starting SIPP cash (£)</label><input id="cashStart" min="0" step="1000" type="number" value="48000"/></div><div class="hidden" id="startingAnnuityCostField"><label>Retirement annuity purchases (£)</label><input id="startingAnnuityCost" readonly type="text" value="£0"/></div><div><label>Calculated CORE value (£)</label><input id="calculatedCore" readonly="" type="text" value="£162,000"/></div></div>
 <div class="alert" id="sippBreakdownMirror" style="margin-top:12px"></div>
 </div>
 <div class="portfolio-pie-wrap">
@@ -323,6 +323,48 @@ The optimised expenditure is out of date because a material plan input has chang
 </section>
 
 <p class="note">Defaults are researched forward-looking planning assumptions. Returns are nominal, after the fund's published ongoing charge where practical, but before inflation. You can still override them.</p>
+</section>
+<section class="card full" id="annuitySection">
+<div class="fund-library-header">
+ <div><h2>Annuities</h2><p class="note">User-defined contractual cash flows. Annuities cannot be sold, rebalanced or used as defensive reserves.</p></div>
+ <span class="fund-type-chip">Locked capital</span>
+</div>
+<p class="note" id="annuityOverview">No annuities in this plan.</p>
+<div class="alert hidden" id="annuityWarning" role="alert"></div>
+<div id="annuityEmpty" class="annual-empty">Add an annuity only if you want to model its purchase or maturity capital. Existing pensions such as your GAR can remain under Income.</div>
+<div id="annuityTableWrap" class="table-wrap hidden">
+ <table id="annuityContractTable"><thead><tr><th>Contract</th><th>Purchase</th><th>Income</th><th>Maturity</th><th>Actions</th></tr></thead><tbody id="annuityContractRows"></tbody></table>
+</div>
+<div class="toolbar"><button class="primary small" id="addAnnuityBtn" type="button">Add annuity</button><button class="secondary small" id="openAnnuityLibrary" type="button">Annuity Library</button></div>
+<div class="fund-library hidden" id="annuityLibrary">
+ <h3>User Defined Annuities</h3><p class="note">Reuse a quotation or scenario. Templates are stored on this device and included in project exports. Removing annuities from a plan never deletes the templates.</p>
+ <div class="fund-library-grid" id="annuityLibraryList"></div>
+</div>
+<div class="fund-custom-panel hidden" id="annuityBuilder">
+ <div class="fund-library-category-heading"><h3 id="annuityBuilderTitle">Add annuity</h3><button class="ghost small" id="cancelAnnuityBtn" type="button">Cancel</button></div>
+ <div class="fields">
+ <div><label for="annuityName">Contract name</label><input id="annuityName" type="text" maxlength="120" placeholder="e.g. Fixed term to 65"/></div>
+ <div><label for="annuityFunding">Funded from</label><select id="annuityFunding"><option value="portfolio">Retirement portfolio</option><option value="external">Outside starting portfolio / already purchased</option></select></div>
+ <div><label for="annuityCost">Purchase price (£)</label><input id="annuityCost" type="number" min="0" step="0.01" value="0"/></div>
+ <div><label for="annuityPurchaseAge">Purchase age</label><input id="annuityPurchaseAge" type="number" min="18" max="120" step="any"/></div>
+ <div><label for="annuityIncomeAge">Income commencement age</label><input id="annuityIncomeAge" type="number" min="18" max="120" step="any"/></div>
+ <div><label for="annuityIncome">Initial annual income (£)</label><input id="annuityIncome" type="number" min="0" step="0.01" value="0"/></div>
+ <div><label for="annuityType">Contract type</label><select id="annuityType"><option value="fixed">Fixed term</option><option value="lifetime">Lifetime (until model ends)</option></select></div>
+ <div><label for="annuityFrequency">Payment schedule</label><select id="annuityFrequency"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="semiannual">Six-monthly</option><option value="annual">Annual</option></select></div>
+ <div><label for="annuityEscalation">Income escalation</label><select id="annuityEscalation"><option value="none">Level payments</option><option value="fixed">Fixed annual increase</option><option value="inflation">Linked to model inflation</option></select></div>
+ <div class="hidden" id="annuityEscalationField"><label for="annuityEscalationPct">Annual increase (%)</label><input id="annuityEscalationPct" type="number" min="0" step="0.1" value="0"/></div>
+ </div>
+ <div class="fields" id="annuityTermFields">
+ <div><label for="annuityTerm">Income term (years)</label><input id="annuityTerm" type="number" min="0.083333" step="any" value="6"/></div>
+ <div><label for="annuityMaturity">Capital returned at maturity (£)</label><input id="annuityMaturity" type="number" min="0" step="0.01" value="0"/></div>
+ <div><label for="annuityMaturityBasis">Maturity amount basis</label><select id="annuityMaturityBasis"><option value="nominal">Fixed cash amount at maturity</option><option value="inflation">Linked to model inflation from purchase</option></select></div>
+ </div>
+ <p class="note" id="annuityPreview"></p>
+ <div class="alert annuity-form-error" id="annuityFormError" role="alert"></div>
+ <div class="toolbar"><button class="primary small" id="saveAnnuityBtn" type="button">Save contract</button></div>
+ <p class="note">Enter your own quote or scenario; no rates are assumed. Income starts at the entered age and is received in the last model month of each payment period. Fixed-term capital is released exactly at maturity, measured from income commencement. Enter spendable income on the same basis as the Income tab; no tax or insurer-default model is applied.</p>
+ <p class="note">Purchases at retirement reduce CORE, preserving your entered Bridge Cash. Later portfolio purchases are funded at the scheduled age from available Bridge Cash then proportional CORE sales. If the full amount is unavailable, the purchase fails and produces no payments. Contracts outside the starting portfolio do not deduct capital. Linked amounts may rise or fall with simulated inflation; before the model starts, indexation is estimated using the assumed mean. Ages are rounded to the nearest model month.</p>
+</div>
 </section><section class="card full">
 <h2>Retirement withdrawal strategy</h2>
 <div class="fields strategy-general-fields">
@@ -444,8 +486,15 @@ The optimised expenditure is out of date because a material plan input has chang
 <div class="metric"><div class="label">Median share of first-year funding need paid directly by distributions</div><div class="value" id="distributionCoverage">—</div></div>
 </div>
 
-<h3>Total wealth through time</h3><div class="chart-toolbar"><button class="ghost small" id="expandMainChart" type="button">Expand chart</button></div><canvas height="360" id="chart" width="1100"></canvas>
-<p class="note">Total wealth is CORE plus cash. The success test remains: do not run out before the final large expenditure has finished.</p>
+<div class="summary hidden" id="annuityResults">
+<div class="metric"><div class="label">Median annuity income in first year</div><div class="value" id="annuityResultFirst">—</div></div>
+<div class="metric"><div class="label">Median maturity capital received</div><div class="value" id="annuityResultReceived">—</div></div>
+<div class="metric"><div class="label">Median remaining active maturity capital</div><div class="value" id="annuityResultRemaining">—</div></div>
+<div class="metric"><div class="label">Median annualised annuity income at end age</div><div class="value" id="annuityResultEndIncome">—</div></div>
+<div class="metric"><div class="label">Scheduled purchases funded within plan</div><div class="value" id="annuityResultFunded">—</div></div>
+</div>
+<h3>Accessible wealth through time</h3><div class="chart-toolbar"><button class="ghost small" id="expandMainChart" type="button">Expand chart</button></div><canvas height="360" id="chart" width="1100"></canvas>
+<p class="note">Accessible wealth is CORE plus cash, net of unmet spending. Annuity purchase capital and future maturity payments are excluded until the cash is received. Remaining maturity capital is the contracted amount (indexed to the current model date if applicable), not a saleable value. When annuities are present, success requires no unfunded spending or failed scheduled purchases; a zero liquid balance is not a failure by itself.</p>
 </section>
 <section class="card full sim-history">
 <h3>Simulation history</h3>
@@ -553,7 +602,7 @@ The optimised expenditure is out of date because a material plan input has chang
 <div class="hidden" id="arOpeningSpendingRow"><span>Spending cash carried in</span><strong id="arOpeningSpending">—</strong></div>
 <div class="roadmap-ledger-total"><span id="arWithdrawalLabel">From portfolio</span><strong id="arWithdrawal">—</strong></div>
 </div>
-<span class="hidden" id="arTotalSpend">—</span><p class="note hidden" id="arDistributionNote"></p>
+<span class="hidden" id="arTotalSpend">—</span><p class="note hidden" id="arDistributionNote"></p><div class="alert hidden" id="annuityRoadmapEvents"></div>
 <p class="note" id="arPlanExplanation"></p>
 </div>
 </section>
@@ -809,10 +858,10 @@ The optimised expenditure is out of date because a material plan input has chang
 <p class="note">
 This version uses a correlated-normal Monte Carlo model with editable assumptions. The cash rule is applied mechanically.
 It does not model tax, trading costs, fund fees separately, intra-year tax timing, changing correlations, or behavioural changes.
-The CORE trigger uses completed market returns including distributions, excluding withdrawals. Monte Carlo and Roadmap use the selected annual or monthly review frequency. Annual reviews reserve forecast spending cash at the start of the year, allowing for expected receipt dates; monthly reviews fund spending as it arises. Annual expenditure instalments are due at commencement and each anniversary. Income is paid from its start age up to, but not including, the end age. The Roadmap shows the year starting at the displayed age, through the modelled end age.
+The CORE trigger uses completed market returns including distributions, excluding withdrawals. Monte Carlo and Roadmap use the selected annual or monthly review frequency. Annual reviews reserve forecast spending cash at the start of the year, allowing for expected receipt dates; monthly reviews fund spending as it arises. Annual expenditure instalments are due at commencement and each anniversary. Income is paid from its start age up to, but not including, the end age. The Roadmap shows the year starting at the displayed age, through the modelled end age. Annuity maturity payments become Bridge Cash at the maturity boundary, even at the model end age.
 </p>
 </section></div></div></main>
-<script src="js/engine-and-ui.js?v=7.2.5c"></script><script src="js/fund-library.js?v=7.2.5c-income-library"></script><script src="js/accumulation.js?v=7.2.5c"></script><script src="js/diversification.js?v=7.2.5c"></script>
+<script src="js/annuities.js?v=7.3"></script><script src="js/engine-and-ui.js?v=7.3"></script><script src="js/fund-library.js?v=7.3-income-library"></script><script src="js/accumulation.js?v=7.3"></script><script src="js/diversification.js?v=7.3"></script>
 <div class="drawer-backdrop" id="fundBackdrop"></div>
 <aside aria-hidden="true" class="drawer" id="fundDrawer">
 <button class="close small" id="closeFundDrawer" type="button">Close</button>
@@ -835,14 +884,14 @@ The CORE trigger uses completed market returns including distributions, excludin
 <p class="note" id="drawerSources"></p>
 <div class="alert"><strong>Important:</strong> expected return is a forward-looking planning assumption, not the fund's historical return and not a promise of future performance.</div>
 </aside>
-<script src="js/fund-research.js?v=7.2.5c"></script>
-<script src="js/quick-actions.js?v=7.2.5c"></script>
-<script src="js/simulation-history.js?v=7.2.5c"></script>
-<script src="js/comparison.js?v=7.2.5c"></script>
-<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.2.5c · Persistent User Defined Funds</footer>
-<script src="js/projects-and-storage.js?v=7.2.5c"></script>
-<script src="js/dashboard.js?v=7.2.5c"></script>
-<script src="js/results-feedback.js?v=7.2.5c"></script>
+<script src="js/fund-research.js?v=7.3"></script>
+<script src="js/quick-actions.js?v=7.3"></script>
+<script src="js/simulation-history.js?v=7.3"></script>
+<script src="js/comparison.js?v=7.3"></script>
+<footer style="max-width:1220px;margin:0 auto 30px;padding:0 18px;color:#637083;font-size:12px;text-align:center">RetireLab · Release 7.3 · User Defined Annuities</footer>
+<script src="js/projects-and-storage.js?v=7.3"></script>
+<script src="js/dashboard.js?v=7.3"></script>
+<script src="js/results-feedback.js?v=7.3"></script>
 <div aria-hidden="true" class="chart-modal hidden" id="chartModal">
 <div class="chart-modal-panel">
 <div class="chart-modal-header">
@@ -855,6 +904,6 @@ The CORE trigger uses completed market returns including distributions, excludin
 <canvas height="720" id="expandedChart" width="1400"></canvas>
 </div>
 </div>
-<script src="js/interactive-charts.js?v=7.2.5c"></script>
-<script src="js/annual-review.js?v=7.2.5c"></script><script src="js/live-review.js?v=7.2.5c"></script><script src="js/workflow-7.js?v=7.2.5c"></script><script src="js/expenditure-optimiser.js?v=7.2.5c"></script></body>
+<script src="js/interactive-charts.js?v=7.3"></script>
+<script src="js/annual-review.js?v=7.3"></script><script src="js/live-review.js?v=7.3"></script><script src="js/workflow-7.js?v=7.3"></script><script src="js/expenditure-optimiser.js?v=7.3"></script></body>
 </html>

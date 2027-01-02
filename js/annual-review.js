@@ -10,7 +10,7 @@
   // as the Monte Carlo. Median uses zero shocks; Example uses a complete seeded path.
   function buildRoadmap(mode='median',example=1,anchor=null){
     const original=getInputs(),start=anchor?anchor.age:original.currentAge;
-    const startingCore=Math.max(0,original.sippTotal-original.cashStart);
+    const startingCore=Math.max(0,startingInvestablePot(original)-original.cashStart);
     const rawWeights=startingCore>0?fundDefs.map(f=>Math.max(0,+f.value||0)/startingCore):fundDefs.map(()=>1/fundDefs.length);
     const weightSum=retirementSum(rawWeights)||1,targetWeights=rawWeights.map(w=>w/weightSum);
     const initialInflation=anchor?Math.pow(1+original.inflMean,Math.max(0,start-original.currentAge)):1;
@@ -21,12 +21,12 @@
       median:mode==='median',trace:true,initialInflation,
       priorReturn:anchor?anchor.priorReturn:0,priorCore:anchor?anchor.priorCore:null,
       incomeFactors:anchor?inp.incomes.map(x=>x.start<start?Math.pow(1+inp.inflMean,Math.max(0,x.start-original.currentAge)):null):null,
-      openingSpendingPot:anchor?.spendingPot||0,
+      openingSpendingPot:anchor?.spendingPot||0,annuityAnchored:!!anchor,
       override:anchor?{spending:anchor.spending,large:anchor.large,income:anchor.income}:null
     });
     path.rows.forEach((row,i)=>{
       row.example=example;row.endAge=+(row.age+row.months.length/12).toFixed(8);
-      row.incomeNames=anchor&&i===0?['Actual income']:inp.incomes.map(x=>x.name);
+      row.incomeNames=anchor&&i===0?['Actual income']:[...inp.incomes.map(x=>x.name),...(inp.annuities||[]).map(a=>a.name+' (annuity)')];
       row.expenseNames=anchor&&i===0?['Reported planned and unexpected expenditures']:inp.expenses.map(x=>x.name);
     });
     return path.rows;
@@ -38,7 +38,7 @@
     let normal=0,large=0,income=0;
     for(let k=0;k<Math.min(12,Math.max(0,Math.round((inp.endAge-age)*12)));k++){
       const b=retirementMonthBudget(inp,month+k,inflation,factors);
-      normal+=b.normal;large+=retirementSum(b.expenses);income+=b.income;
+      normal+=b.normal;large+=retirementSum(b.expenses);income+=b.income+plannedAnnuityIncome(inp,month+k);
     }
     return {spend:{normal,large,total:normal+large},income};
   };
@@ -63,6 +63,7 @@
     inp.incomes.forEach(income=>{
       if(income.start>=row.age-1e-8&&income.start<row.endAge-1e-8)events.push({type:'income',label:income.name||'Guaranteed income begins',amount:income.amount});
     });
+    for(const ev of row.annuityEvents||[])events.push({type:ev.type==='maturity'?'income':'expenditure',label:ev.name+(ev.type==='maturity'?' — maturity':ev.type==='purchase'?' — purchase':' — purchase not funded'),amount:ev.amount});
     return events;
   }
 
@@ -326,6 +327,8 @@
     const age=selectedAge??getInputs().currentAge;
     annualReviewAgeDisplay.textContent=`Age ${age}`;
     const row=roadmap?.find(item=>item.age===age);
+    const annEvents=document.getElementById('annuityRoadmapEvents');
+    if(annEvents){annEvents.classList.toggle('hidden',!row||!(row.annuityEvents?.length||row.annuityIncome>0||row.annuityOutstanding>0));annEvents.innerHTML=row?'<strong>Annuity contracts</strong><div class="note">Income '+gbp(row.annuityIncome||0)+' · remaining maturity capital '+gbp(row.annuityOutstanding||0)+'</div>'+((row.annuityEvents||[]).map(e=>'<div class="roadmap-movement-line"><span>'+escapeRoadmap(e.name)+' · age '+Number(e.age.toFixed(2))+' · '+(e.type==='maturity'?'maturity received':e.type==='purchase'?'purchase':'purchase failed — no contract payments')+'</span><strong>'+gbp(e.amount)+'</strong></div>').join('')):'';}
     if(!row){resetRoadmapDisplay(age);return}
 
     arNormalSpend.textContent=gbp(row.normal);
@@ -362,16 +365,23 @@
       {label:'Payouts used for spending',value:-row.distributionsUsed},
       {label:'Payouts used for arrears',value:-row.distributionArrears},
       {label:row.monthly?'Portfolio withdrawals':'Extra withdrawals',value:-(spendingCore+spendingCash)},
-      {label:'Other income surplus',value:row.surplus}
+      {label:'Other income surplus',value:row.surplus},
+      {label:'Annuity maturity cash received',value:row.annuityMaturity||0},
+      {label:'Arrears paid from maturity cash',value:-(row.annuityMaturityArrears||0)},
+      {label:'Annuity capital purchased',value:-(row.annuityPurchase||0)}
     ]);
     arCashMovement.innerHTML=movementLines([
       {label:'Cash interest',value:row.cashInterest},
+      {label:'Annuity maturity cash received',value:row.annuityMaturity||0},
+      {label:'Arrears paid from maturity cash',value:-(row.annuityMaturityArrears||0)},
+      {label:'Annuity purchase from cash',value:-(row.annuityPurchaseCash||0)},
       {label:row.monthly?'Spending withdrawals':'Extra withdrawals',value:-spendingCash},
       {label:'Other income surplus',value:row.surplus},
       {label:'Unused payouts at year end',value:row.distributionBridge},
       {label:'Bridge Cash refills',value:row.monthly?row.cashRefill:0}
     ]);
     arCoreMovement.innerHTML=movementLines([
+      {label:'Annuity purchase from CORE',value:-(row.annuityPurchaseCore||0)},
       {label:'Investment return',value:row.annualGain},
       {label:'Distributions paid out',value:-row.distributions},
       {label:row.monthly?'Sales for spending':'Extra sales',value:-spendingCore},
@@ -448,6 +458,8 @@
   }
 
   function refreshRoadmap(){
+    if(!validateAnnuitiesForRun())return;
+    if(!allocationIsValid()){alert('Adjust or normalise the CORE allocation before generating the Roadmap.');return;}
     refreshAnnualReview.disabled=true;
     refreshAnnualReview.textContent=roadmapMode==='median'?'Calculating median path…':'Generating example lifetime…';
     setTimeout(()=>{
@@ -511,6 +523,7 @@
   },{passive:false});
   window.addEventListener('resize',()=>requestAnimationFrame(drawRoadmapChart));
 
+  window.invalidateAnnuityRoadmap=()=>{roadmap=null;renderAgeStrip();renderAnnualReview();};
   document.addEventListener('input',event=>{
     if(event.target.closest('[data-panel="annual-review"]'))return;
     roadmap=null;renderAgeStrip();renderAnnualReview();

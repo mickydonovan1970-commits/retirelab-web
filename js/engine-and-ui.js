@@ -111,6 +111,8 @@ function refreshCurrencyDisplay(){
  if(typeof renderAnnualReview==='function')renderAnnualReview();
  if(typeof drawRoadmapChart==='function')drawRoadmapChart();
  if(typeof drawPortfolioPie==='function')drawPortfolioPie();
+ if(typeof renderAnnuities==='function')renderAnnuities();
+ if(typeof renderAnnuityResults==='function'&&document.getElementById('chart')?._retireLabResult)renderAnnuityResults(document.getElementById('chart')._retireLabResult);
  if(typeof window.renderAccumulationCurrency==='function')window.renderAccumulationCurrency();
  document.querySelectorAll('.currency-option').forEach(button=>{
   const active=button.dataset.currency===retireLabCurrency;
@@ -249,7 +251,8 @@ function drawPortfolioPie(){
  if(!canvas||!legend)return;
 
  const cash=Math.max(0,+cashStart.value||0);
- const items=[{name:'Cash',value:cash},...fundDefs.map(f=>({name:f.name,value:Math.max(0,+f.value||0)}))];
+ const start=+currentAge.value;
+ const items=[{name:'Cash',value:cash},...fundDefs.map(f=>({name:f.name,value:Math.max(0,+f.value||0)})),...annuityContracts.filter(a=>a.funding==='portfolio'&&annuityMonth(a.purchaseAge,start)===0).map(a=>({name:a.name+' (annuity purchase)',value:a.purchaseCost}))];
  const total=items.reduce((sum,item)=>sum+item.value,0);
  const colours=portfolioPieColours(items.length);
  const ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
@@ -283,14 +286,14 @@ function drawPortfolioPie(){
    const row=document.createElement('div');
    row.className='portfolio-pie-item';
    row.innerHTML=`<span class="portfolio-pie-swatch" style="background:${colours[i]}"></span>
-     <span class="portfolio-pie-name" title="${item.name}">${item.name}</span>
+     <span class="portfolio-pie-name" title="${annuityEsc(item.name)}">${annuityEsc(item.name)}</span>
      <span class="portfolio-pie-value">${pctValue.toFixed(1)}% · ${compactGBP(item.value)}</span>`;
    legend.appendChild(row);
  });
 
  const mirror=document.getElementById('sippBreakdownMirror');
  if(mirror){
-   mirror.textContent=`Total SIPP ${gbp(+sippTotal.value||0)} = CORE ${gbp(targetCoreValue())} + cash ${gbp(cash)}.`;
+   mirror.textContent=portfolioBreakdownText();
  }
 }
 
@@ -368,11 +371,11 @@ function salePolicyText(inp,strong,defs=fundDefs){
  return 'Priority order: '+salePriorityGroups(strong,defs).map((indexes,i)=>indexes.length?(i+1)+': '+indexes.map(j=>defs[j].name).join(' / '):'').filter(Boolean).join('; ');
 }
 function targetCoreValue(){
- return Math.max(0,(+sippTotal.value||0)-(+cashStart.value||0));
+ return Math.max(0,(+sippTotal.value||0)-(+cashStart.value||0)-startingAnnuityCost());
 }
 function allocationSum(){
  const core=targetCoreValue();
- if(core<=0)return 0;
+ if(core<=0)return totalCore()<=.005?100:0;
  return fundDefs.reduce((s,f)=>s+(f.value/core*100),0);
 }
 function updateAllocationWarning(){
@@ -436,7 +439,7 @@ function bindFunds(){
 }
 equaliseBtn.textContent='Equalise funds';
 equaliseBtn.onclick=()=>{
- const core=targetCoreValue()||162000;
+ const core=targetCoreValue();
  fundDefs.forEach(f=>f.value=core/fundDefs.length);
  updateFundDisplay();
 };
@@ -502,7 +505,7 @@ function getInputs(){return{
  cashRefillEnabled:cashRefillEnabled.checked,
  cashRefillMaxMode:cashRefillMaxMode.value,cashRefillMaxValue:+cashRefillMaxValue.value||0,
  cashFloorMode:cashFloorMode.value,cashFloor:+cashFloor.value||0,
- incomes:incomes(),expenses:expenses()
+ incomes:incomes(),expenses:expenses(),annuities:annuitySnapshot()
 }}
 
 function policyAmount(mode,value,portfolio,core){
@@ -657,7 +660,7 @@ function retirementRefill(state,inp,weights,isGood,groups,sales=null){
 }
 function retirementContext(inp,weights){
  const n=fundDefs.length,distributions=fundDefs.map(distributionSettings);
- const ctx={inp,weights,n,distributions,track:distributions.some(d=>d.enabled&&d.yield>0),
+ const ctx={inp,weights,n,distributions,annuities:compileAnnuities(inp.annuities,inp.currentAge),track:distributions.some(d=>d.enabled&&d.yield>0),
   L:cholesky(buildCorrelationMatrix()),hasVol:fundDefs.some(f=>(+f.vol||0)>0),
   monthlyMeans:fundDefs.map(f=>((+f.ret||0)/100-.5*Math.pow(Math.max(0,+f.vol||0)/100,2))/12),
   monthlyVols:fundDefs.map(f=>Math.max(0,+f.vol||0)/100/Math.sqrt(12)),
@@ -685,29 +688,36 @@ function retirementContext(inp,weights){
 // gross gap and any strong-year refill; a later sale cannot create forecast income.
 // The peak cumulative monthly deficit ensures a late quarterly/annual payout is
 // never counted as money available for an earlier bill.
-function retirementPrefund(ctx,state,month,count,inflation,incomeFactors,spendingPot,isGood,groups,override=null){
+function retirementPrefund(ctx,state,month,count,inflation,incomeFactors,spendingPot,isGood,groups,override=null,annState=[]){
  const {inp,weights,track}=ctx;
- const factors=incomeFactors.slice(),needs=[],budgets=[];
+ const factors=incomeFactors.slice(),needs=[],budgets=[],maturities=[];
  let gross=0;
+ let forecastStates=annState.map(s=>({...s}));
  for(let k=0;k<count;k++){
-  const b=retirementMonthBudget(inp,month+k,inflation,factors,override);budgets.push(b);
+  const base=retirementMonthBudget(inp,month+k,inflation,factors,override);budgets.push(base);
+  const at=month+k;
+  if(ctx.annuities.length)forecastStates=forecastAnnuityStates(ctx,forecastStates,at,inflation);
+  const b=override?base:annuityBudget(base,ctx,forecastStates,at,inflation);
   const need=Math.max(0,b.cost-b.income);needs.push(need);gross+=need;
+  // A known maturity only offsets later bills, not earlier spending. Do not
+  // anticipate the proceeds of a purchase not yet funded or an indexed amount.
+  maturities.push(k===0||!ctx.annuities.length?0:ctx.annuities.reduce((sum,a,i)=>sum+(a.maturityMonth===at&&forecastStates[i].status==='active'&&a.maturityBasis==='nominal'?annuityMaturityCapital(a):0),0));
  }
  let paidForecast=0,peak=gross;
- if(track&&gross>0){
+ if((track||maturities.some(v=>v>0))&&gross>0){
   const trial={funds:state.funds.slice(),cash:state.cash,budget:state.budget};
   const full=retirementDraw(trial,Math.max(0,gross-spendingPot),inp,weights,isGood,groups);
   if(full.unfunded<=.01)retirementRefill(trial,inp,weights,isGood,groups);
   let cumulative=0;peak=0;
   const rates=ctx.forecastRates[Math.floor(month/12)];
   for(let k=0;k<count;k++){
-   const paid=rates[k].reduce((sum,rate,i)=>sum+rate*trial.funds[i],0);
-   paidForecast+=paid;cumulative+=needs[k]-paid;peak=Math.max(peak,cumulative);
+   const paid=track?rates[k].reduce((sum,rate,i)=>sum+rate*trial.funds[i],0):0;
+   paidForecast+=paid;cumulative+=needs[k]-paid-maturities[k];peak=Math.max(peak,cumulative);
   }
  }
- return {requested:Math.max(0,peak-spendingPot),forecastPayout:paidForecast,forecastNeed:gross,forecastOffset:Math.max(0,gross-peak),openingSpendingPot:spendingPot,budgets,incomeFactors:factors};
+ return {requested:Math.max(0,peak-spendingPot),forecastPayout:paidForecast,forecastNeed:gross,forecastOffset:ctx.annuities.length?Math.min(paidForecast,Math.max(0,gross-peak)):Math.max(0,gross-peak),forecastMaturityOffset:Math.max(0,gross-peak-paidForecast),openingSpendingPot:spendingPot,budgets,incomeFactors:factors};
 }
-function retirementPath(ctx,rng,openingFunds,openingCash,{median=false,trace=false,onMonth=null,priorReturn=0,priorCore=null,initialInflation=1,incomeFactors=null,override=null,openingSpendingPot=0}={}){
+function retirementPath(ctx,rng,openingFunds,openingCash,{median=false,trace=false,onMonth=null,priorReturn=0,priorCore=null,initialInflation=1,incomeFactors=null,override=null,openingSpendingPot=0,annuityAnchored=false,onStart=null}={}){
  const {inp,weights,n,track,distributions,L,monthlyMeans,monthlyVols,hasVol,months,cashGrowth,weakGroups,strongGroups}=ctx;
  const annual=inp.reviewFrequency!=='monthly';
  const state={funds:openingFunds.slice(),cash:openingCash,budget:0};
@@ -719,6 +729,11 @@ function retirementPath(ctx,rng,openingFunds,openingCash,{median=false,trace=fal
  // An actual annual review has only the previous annual return, not twelve monthly observations.
  // Use it for the first monthly decision; subsequent rolling history uses simulated months.
  let firstPayouts=0,firstNeed=0,firstCovered=0,rows=[],row=null,yearBudgets=null;
+ const annState=initialAnnuityState(ctx,initialInflation,annuityAnchored);
+ let annuityFirstYear=0,annuityMaturityReceived=0,annuityFailures=0;
+ const initialAnnuityEvents=annuityAnchored?{maturity:0,purchase:0,purchaseCash:0,purchaseCore:0,failed:0,events:[]}:processAnnuityBoundary(ctx,annState,0,state,inflation);
+ annuityMaturityReceived+=initialAnnuityEvents.maturity;annuityFailures+=initialAnnuityEvents.failed;
+ if(onStart)onStart(retirementSum(state.funds)+state.cash,annuityFailures);
  const cashFlow=(need,surplus)=>{
   if(track)return routeDistributionIncome(ledger,need,surplus,arrears);
   const arrearsPaid=Math.min(surplus,arrears);
@@ -733,7 +748,7 @@ function retirementPath(ctx,rng,openingFunds,openingCash,{median=false,trace=fal
     row={age,monthly:!annual,staged:track,normal:0,large:0,totalSpend:0,income:0,withdrawal:0,openingCash:state.cash,openingCore:core,openingPortfolio:core+state.cash,openingUnfunded:arrears,
       openingSpendingPot:spendingPot,fromCash:0,fromCore:0,cashRefill:0,totalCoreSale:0,plannedCash:0,plannedCore:0,topupCash:0,topupCore:0,forecastPayout:0,forecastOffset:0,forecastNeed:0,requested:0,
       fundedCash:state.cash,fundedCore:core,fundedPortfolio:core+state.cash,coreBeforeReturn:core,
-      cashTarget:0,cashFloor:0,sales:Array(n).fill(0),plannedSales:Array(n).fill(0),topupSales:Array(n).fill(0),unfunded:0,surplus:0,annualGain:0,cashInterest:0,distributions:0,distributionsUsed:0,distributionArrears:0,months:[],returnFactor:1,yearInflation,refillAfter:state.cash,reviewCount:0,strongMonths:0};
+      cashTarget:0,cashFloor:0,sales:Array(n).fill(0),plannedSales:Array(n).fill(0),topupSales:Array(n).fill(0),unfunded:0,surplus:0,annualGain:0,cashInterest:0,distributions:0,distributionsUsed:0,distributionArrears:0,months:[],returnFactor:1,yearInflation,refillAfter:state.cash,reviewCount:0,strongMonths:0,annuityIncome:0,annuityMaturity:0,annuityMaturityArrears:0,annuityPurchase:0,annuityPurchaseCash:0,annuityPurchaseCore:0,annuityFailures:0,annuityEvents:m===0?initialAnnuityEvents.events.slice():[]};
    }
   }
   if(annual?yearStart:true){
@@ -744,13 +759,13 @@ function retirementPath(ctx,rng,openingFunds,openingCash,{median=false,trace=fal
    if(trace){row.reviewCount++;if(isGood)row.strongMonths++;if(yearStart){row.priorReturn=lastReturn;row.priorGain=Math.max(0,lastReturn*base);row.isGood=isGood;row.cashFloor=bridgeCashFloor(inp,row.openingPortfolio);row.cashTarget=bridgeCashTarget(inp,row.openingPortfolio)}}
    let refill=0;
    if(annual){
-    const forecast=retirementPrefund(ctx,state,m,Math.min(12,months-m),yearInflation,incomeFactors,spendingPot,isGood,groups,m<12?override:null);
+    const forecast=retirementPrefund(ctx,state,m,Math.min(12,months-m),yearInflation,incomeFactors,spendingPot,isGood,groups,m<12?override:null,annState);
     yearBudgets=forecast.budgets;incomeFactors=forecast.incomeFactors;
     const planned=retirementDraw(state,forecast.requested,inp,weights,isGood,groups,row?.sales||null);
     spendingPot+=planned.total;
     if(trace){
      const snapshot=row.sales.slice();row.plannedCash=planned.fromCash;row.plannedCore=planned.fromCore;
-     row.fromCash+=planned.fromCash;row.fromCore+=planned.fromCore;row.requested=forecast.requested;row.forecastPayout=forecast.forecastPayout;row.forecastOffset=forecast.forecastOffset;row.forecastNeed=forecast.forecastNeed;
+     row.fromCash+=planned.fromCash;row.fromCore+=planned.fromCore;row.requested=forecast.requested;row.forecastPayout=forecast.forecastPayout;row.forecastOffset=forecast.forecastOffset;row.forecastNeed=forecast.forecastNeed;row.forecastMaturityOffset=forecast.forecastMaturityOffset;
      row.plannedSales=snapshot;
     }
     // Annual prefunding has first call on the permitted sales; refill only afterwards.
@@ -779,12 +794,15 @@ function retirementPath(ctx,rng,openingFunds,openingCash,{median=false,trace=fal
   const factor=before>0?(retirementSum(state.funds)+paid)/before:1;reviewFactor*=factor;
   if(!annual){rollingFactors.push(factor);rollingStarts.push(before);if(rollingFactors.length>12){rollingFactors.shift();rollingStarts.shift()}}
   const interest=state.cash*(cashGrowth-1);state.cash+=interest;
+  const openingMonthInflation=inflation;
   const annualInflation=clamp(inp.inflMean+(!median&&inp.inflVol>0?inp.inflVol*randn(rng):0),-.02,.15);
   inflation*=Math.pow(1+annualInflation,1/12);
   // Annual spending is fixed for the year at the review; monthly mode adjusts
   // monthly. Today-basis income in annual mode is valued at the year review;
   // in monthly mode it is valued at commencement.
-  const b=annual?yearBudgets[m%12]:retirementMonthBudget(inp,m,inflation,incomeFactors,m<12?override:null);
+  const base=annual?yearBudgets[m%12]:retirementMonthBudget(inp,m,inflation,incomeFactors,m<12?override:null);
+  const b=m<12&&override?base:annuityBudget(base,ctx,annState,m,openingMonthInflation);
+  if(m<12)annuityFirstYear+=b.annuityIncome||0;
   const grossNeed=Math.max(0,b.cost-b.income),routed=cashFlow(grossNeed,Math.max(0,b.income-b.cost));
   arrears=routed.arrears;state.cash+=routed.cashSurplus;
   let need=routed.shortfall,potUsed=0;
@@ -797,7 +815,7 @@ function retirementPath(ctx,rng,openingFunds,openingCash,{median=false,trace=fal
   if(m<12&&track){firstPayouts+=paid;firstNeed+=grossNeed;firstCovered+=routed.used;}
   if(trace){
    const otherUsed=Math.min(b.income,b.cost);
-   row.normal+=b.normal;row.large+=retirementSum(b.expenses);row.totalSpend+=b.cost;row.income+=b.income;
+   row.normal+=b.normal;row.large+=retirementSum(b.expenses);row.totalSpend+=b.cost;row.income+=b.income;row.annuityIncome+=b.annuityIncome||0;
    row.withdrawal+=draw.total;row.fromCash+=draw.fromCash;row.fromCore+=draw.fromCore;
    if(annual){row.topupCash+=draw.fromCash;row.topupCore+=draw.fromCore;beforeSales.forEach((v,i)=>row.topupSales[i]+=row.sales[i]-v);}
    row.unfunded+=draw.unfunded;row.surplus+=routed.cashSurplus;row.annualGain+=marketGain;row.cashInterest+=interest;
@@ -811,41 +829,45 @@ function retirementPath(ctx,rng,openingFunds,openingCash,{median=false,trace=fal
   }
   // The annual spending cash has already left the investment portfolio; unused
   // amounts carry into next year's spending budget without interest or reinvestment.
+  if(ctx.annuities.length){const annEvent=processAnnuityBoundary(ctx,annState,m+1,state,inflation,arrears);arrears-=annEvent.maturityArrears;
+  annuityMaturityReceived+=annEvent.maturity;annuityFailures+=annEvent.failed;
+  if(trace){row.annuityMaturity+=annEvent.maturity;row.annuityMaturityArrears+=annEvent.maturityArrears;row.annuityPurchase+=annEvent.purchase;row.annuityPurchaseCash+=annEvent.purchaseCash;row.annuityPurchaseCore+=annEvent.purchaseCore;row.annuityFailures+=annEvent.failed;row.annuityEvents.push(...annEvent.events);}}
   const total=retirementSum(state.funds)+state.cash+(ledger?.total||0),planBalance=total-arrears;
-  if(onMonth)onMonth(m+1,planBalance,draw.unfunded,total,spendingPot);
+  if(onMonth)onMonth(m+1,planBalance,draw.unfunded,total,spendingPot,annuityFailures);
   if(trace&&yearEnd){
    row.distributionBridge??=0;row.distributionReinvested??=0;
    row.closingCash=state.cash;row.closingCore=retirementSum(state.funds);row.closingPortfolio=row.closingCash+row.closingCore;row.cumulativeUnfunded=arrears;row.planBalance=planBalance;
-   row.closingSpendingPot=spendingPot;row.annualReturn=row.returnFactor-1;row.portfolioReturn=row.annualReturn;row.inflationRate=inflation/row.yearInflation-1;
+   row.closingSpendingPot=spendingPot;row.annuityOutstanding=annuityOutstanding(ctx,annState,inflation);row.annualReturn=row.returnFactor-1;row.portfolioReturn=row.annualReturn;row.inflationRate=inflation/row.yearInflation-1;
    row.totalCoreSale=row.fromCore+row.cashRefill;row.withdrawal=row.fromCash+row.fromCore;row.mode=median?'median':'example';
    rows.push(row);row=null;
   }
  }
- return {final:retirementSum(state.funds)+state.cash-arrears,finalCash:state.cash,spendingPot,rows,funds:state.funds,firstPayouts,firstNeed,firstCovered,arrears};
+ return {final:retirementSum(state.funds)+state.cash-arrears,finalCash:state.cash,spendingPot,rows,funds:state.funds,firstPayouts,firstNeed,firstCovered,arrears,annuityFirstYear,annuityMaturityReceived,annuityOutstanding:annuityOutstanding(ctx,annState,inflation),annuityIncomeAtEnd:annuityAnnualisedIncome(ctx,annState,months,inflation),annuityFailures};
 }
 function runSimulation(allocation=null,simsOverride=null,seedOffset=0,collectPaths=true,cashOverride=null){
- const inp=getInputs(),weights=allocation||fundDefs.map(f=>f.value/targetCoreValue()),sims=simsOverride||inp.sims;
+ const inp=getInputs(),startingCore=targetCoreValue(),weights=allocation||fundDefs.map(f=>startingCore>0?f.value/startingCore:1/fundDefs.length),sims=simsOverride||inp.sims;
  const ctx=retirementContext(inp,weights),{months,track}=ctx,sAge=successAge(inp),sMonth=Math.max(0,Math.min(months,Math.round((sAge-inp.currentAge)*12)));
- const rng=mulberry32((inp.seed+seedOffset)>>>0),cash0=cashOverride===null?inp.cashStart:cashOverride,core0=Math.max(0,inp.sippTotal-cash0),opening=weights.map(w=>core0*w);
+ const rng=mulberry32((inp.seed+seedOffset)>>>0),cash0=cashOverride===null?inp.cashStart:cashOverride,core0=Math.max(0,startingInvestablePot(inp)-cash0),opening=weights.map(w=>core0*w);
  const objectiveMonth=Math.max(0,Math.min(months,Math.round((inp.objectiveAge-inp.currentAge)*12)));
- let firstYearDistributions=[],firstYearCoverage=[],success=0,survive=0,objectiveMet=0,objectiveValues=[],finals=[],finalCash=[],snapshots=collectPaths?Array.from({length:months+1},()=>[]):null,snapEvery=Math.max(1,Math.floor(sims/1000));
+ let firstYearDistributions=[],firstYearCoverage=[],success=0,survive=0,objectiveMet=0,objectiveValues=[],finals=[],finalCash=[],annuityFirst=[],annuityMaturity=[],annuityRemaining=[],annuityEndIncome=[],annuityFunded=0,snapshots=collectPaths?Array.from({length:months+1},()=>[]):null,snapEvery=Math.max(1,Math.floor(sims/1000));
  for(let s=0;s<sims;s++){
   let aliveSuccess=true,aliveEnd=true;
   const record=collectPaths&&s%snapEvery===0;
   if(record)snapshots[0].push(core0+cash0);
   if(objectiveMonth===0){objectiveValues.push(core0+cash0);if(core0+cash0>=inp.objectiveTarget)objectiveMet++}
-  const path=retirementPath(ctx,rng,opening,cash0,{onMonth:(m,balance,unfunded,total,spendingPot)=>{
-   if(m===objectiveMonth){objectiveValues.push(balance);if(balance>=inp.objectiveTarget)objectiveMet++}
-   if(unfunded>.01||(total<=0&&spendingPot<=0)){if(m<=sMonth)aliveSuccess=false;aliveEnd=false}
+  const path=retirementPath(ctx,rng,opening,cash0,{onMonth:(m,balance,unfunded,total,spendingPot,annuityFailures)=>{
+   if(m===objectiveMonth){objectiveValues.push(balance);if(balance>=inp.objectiveTarget&&!annuityFailures)objectiveMet++}
+   if(unfunded>.01||annuityFailures||(!ctx.annuities.length&&total<=0&&spendingPot<=0)){if(m<=sMonth)aliveSuccess=false;aliveEnd=false}
    if(record)snapshots[m].push(balance);
   }});
   if(track){firstYearDistributions.push(path.firstPayouts);firstYearCoverage.push(path.firstNeed>0?path.firstCovered/path.firstNeed:0)}
+  if(ctx.annuities.length){annuityFirst.push(path.annuityFirstYear);annuityMaturity.push(path.annuityMaturityReceived);annuityRemaining.push(path.annuityOutstanding);annuityEndIncome.push(path.annuityIncomeAtEnd);if(!path.annuityFailures)annuityFunded++;}
   if(aliveSuccess)success++;if(aliveEnd)survive++;finals.push(path.final);finalCash.push(Math.max(0,path.finalCash));
  }
  return {success:success/sims,survive:survive/sims,objectiveMet:objectiveMet/sims,objectiveMedian:quantile(objectiveValues,.5),
   objectiveP10:quantile(objectiveValues,.1),objectiveP90:quantile(objectiveValues,.9),objectiveTarget:inp.objectiveTarget,objectiveAge:inp.objectiveAge,
   p10:quantile(finals,.1),median:quantile(finals,.5),p90:quantile(finals,.9),medianCash:quantile(finalCash,.5),
-  distributionFirstYear:track?quantile(firstYearDistributions,.5):null,distributionCoverage:track?quantile(firstYearCoverage,.5):null,snapshots,months,currentAge:inp.currentAge,endAge:inp.endAge,weights,objectiveMonth};
+  distributionFirstYear:track?quantile(firstYearDistributions,.5):null,distributionCoverage:track?quantile(firstYearCoverage,.5):null,annuityFirstYear:ctx.annuities.length?quantile(annuityFirst,.5):null,annuityMaturityReceived:ctx.annuities.length?quantile(annuityMaturity,.5):null,annuityOutstanding:ctx.annuities.length?quantile(annuityRemaining,.5):null,annuityEndIncome:ctx.annuities.length?quantile(annuityEndIncome,.5):null,annuityPurchaseSuccess:ctx.annuities.length?annuityFunded/sims:null,snapshots,months,currentAge:inp.currentAge,endAge:inp.endAge,weights,objectiveMonth};
 }
 
 function compactGBP(value){
@@ -1013,7 +1035,8 @@ function renderDistributionResults(r){
  document.getElementById('distributionCoverage').textContent=r.distributionCoverage==null?'—':pct(r.distributionCoverage);
 }
 runBtn.onclick=()=>{
- if(totalCore()<=0){alert('Enter a CORE portfolio value first.');return}
+ if(!validateAnnuitiesForRun())return;
+ if(totalCore()<=0&&!annuityContracts.length){alert('Enter a CORE portfolio value first.');return}
  if(!allocationIsValid()){alert(`Fund allocations currently total ${allocationSum().toFixed(2)}%. Please make them add to 100% before running the simulation.`);return}
  runBtn.disabled=true;runBtn.textContent='Running…';setRunFeedbackState('running','Running Monte Carlo…');
  setTimeout(()=>{
@@ -1030,6 +1053,7 @@ runBtn.onclick=()=>{
    p90.textContent=gbp(r.p90);
    medianCash.textContent=gbp(r.medianCash);
    renderDistributionResults(r);
+   renderAnnuityResults(r);
    drawChart(r);
    const objectiveChartValues=r.snapshots?.[r.objectiveMonth]||[];
    const sampledObjectiveMedian=objectiveChartValues.length?quantile(objectiveChartValues,.5):r.objectiveMedian;
@@ -1094,6 +1118,7 @@ function localAllocationCandidates(base,maxWeight,step){
 }
 
 rebalanceBtn.onclick=async()=>{
+ if(!validateAnnuitiesForRun())return;
  if(totalCore()<=0){alert('Enter a CORE portfolio value first.');return}
  if(!allocationIsValid()){alert(`Fund allocations currently total ${allocationSum().toFixed(2)}%. Please make them add to 100% before comparing allocations.`);return}
 
@@ -1107,7 +1132,8 @@ rebalanceBtn.onclick=async()=>{
 
  const inp=getInputs();
  const currentCash=inp.cashStart;
- const currentCore=Math.max(0,inp.sippTotal-currentCash);
+ const investable=startingInvestablePot(inp);
+ const currentCore=Math.max(0,investable-currentCash);
  const current=fundDefs.map(f=>f.value/currentCore);
  const comparisonSims=900;
  const comparisonSeedOffset=7000;
@@ -1116,7 +1142,8 @@ rebalanceBtn.onclick=async()=>{
  let cashMin=Math.max(0,+optimiserCashMin.value||0);
  let cashMax=Math.max(cashMin,+optimiserCashMax.value||cashMin);
  const cashStep=Math.max(1000,+optimiserCashStep.value||5000);
- cashMax=Math.min(cashMax,inp.sippTotal);
+ cashMax=Math.min(cashMax,investable);
+ cashMin=Math.min(cashMin,cashMax);
 
  const scoreOf=r=>r.objectiveMet*.72+r.success*.18+r.survive*.05+
    Math.log1p(Math.max(0,r.objectiveMedian-r.objectiveTarget)/Math.max(inp.sippTotal,1))*.05;
@@ -1134,7 +1161,7 @@ rebalanceBtn.onclick=async()=>{
 
  // Stage 1: optimise cash while keeping a constraint-compliant allocation.
  const cashCandidates=[];
- for(let c=cashMin;c<=cashMax+0.01;c+=cashStep)cashCandidates.push(Math.min(c,inp.sippTotal));
+ for(let c=cashMin;c<=cashMax+0.01;c+=cashStep)cashCandidates.push(Math.min(c,investable));
  if(!cashCandidates.some(c=>Math.abs(c-currentCash)<1))cashCandidates.push(currentCash);
 
  for(let i=0;i<cashCandidates.length;i++){
@@ -1198,7 +1225,7 @@ rebalanceBtn.onclick=async()=>{
  window.suggestedCashAmount=materiallyDifferent?best.cash:null;
 
  rebalBody.innerHTML='';
- const suggestedCore=Math.max(0,inp.sippTotal-best.cash);
+ const suggestedCore=Math.max(0,investable-best.cash);
  fundDefs.forEach((f,i)=>{
    const shownWeight=materiallyDifferent?best.w[i]:current[i];
    const target=shownWeight*suggestedCore;
@@ -1251,7 +1278,7 @@ function serialise(){return{
  cashTargetMode:cashTargetMode.value,cashTargetValue:cashTargetValue.value,cashRefillEnabled:cashRefillEnabled.checked,
  cashRefillMaxMode:cashRefillMaxMode.value,cashRefillMaxValue:cashRefillMaxValue.value,
  cashFloorMode:cashFloorMode.value,cashFloor:cashFloor.value},
- funds:fundDefs,incomes:incomes(),expenses:expenses(),accumulation:window.captureAccumulationState?window.captureAccumulationState():null
+ funds:fundDefs,incomes:incomes(),expenses:expenses(),annuities:annuitySnapshot(),accumulation:window.captureAccumulationState?window.captureAccumulationState():null
 }}
 saveBtn.onclick=()=>{localStorage.setItem('retirelab-simple-v2',JSON.stringify(serialise()));alert('Saved on this device.')};
 loadBtn.onclick=()=>{const raw=localStorage.getItem('retirelab-simple-v2');if(!raw){alert('No saved v2 inputs found.');return}applyPlanSnapshot(JSON.parse(raw));if(typeof scheduleProjectSave==='function')scheduleProjectSave()};
@@ -1263,12 +1290,16 @@ function currentEnteredFundPercentages(){
  if(actualTotal>0)return fundDefs.map(f=>f.value/actualTotal);
  return fundDefs.map(()=>1/fundDefs.length);
 }
+function portfolioBreakdownText(){
+ const cost=startingAnnuityCost();return `Total SIPP ${gbp(+sippTotal.value||0)} = CORE ${gbp(targetCoreValue())} + cash ${gbp(+cashStart.value||0)}${cost>0?' + annuity purchases '+gbp(cost):''}.`;
+}
 function refreshSippSummary(){
  const total=Math.max(0,+sippTotal.value||0);
  const cash=Math.max(0,+cashStart.value||0),targetCore=targetCoreValue();
  calculatedCore.value=gbp(targetCore);
  const breakdown=document.getElementById('sippBreakdownMirror');
- if(breakdown)breakdown.textContent=`Total SIPP ${gbp(total)} = CORE ${gbp(targetCore)} + cash ${gbp(cash)}.`;
+ if(breakdown)breakdown.textContent=portfolioBreakdownText();
+ renderAnnuitySummary();
  if(window.refreshAccumulationHandoff)window.refreshAccumulationHandoff();
 }
 function syncSippToCore(event){
@@ -1313,7 +1344,7 @@ if(dashboardRunButton){
 function strategyHelpText(kind){
  const trigger=(+cashTrigger.value||0).toFixed(1);
  const portfolio=Math.max(0,+sippTotal.value||0);
- const core=Math.max(0,portfolio-(+cashStart.value||0));
+ const core=targetCoreValue();
  const floor=cashFloorMode.value==='percent'
    ?`${(+cashFloor.value||0).toFixed(1)}% of remaining portfolio`
    :gbp(Math.max(0,+cashFloor.value||0));

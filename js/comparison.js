@@ -48,6 +48,7 @@ function metricValue(record,key){
     p90:record.p90,
     distributionFirstYear:record.distributionFirstYear,
     distributionCoverage:record.distributionCoverage,
+    annuityFirstYear:record.annuityFirstYear,annuityMaturityReceived:record.annuityMaturityReceived,annuityOutstanding:record.annuityOutstanding,annuityEndIncome:record.annuityEndIncome,annuityPurchaseSuccess:record.annuityPurchaseSuccess,
     cash
   };
   return values[key];
@@ -62,7 +63,12 @@ const comparisonMetrics=[
   {label:'Median at end age',key:'median',formatter:gbp,better:'high'},
   {label:'90th percentile at end age',key:'p90',formatter:gbp,better:'high'},
   {label:'First-year distributions (median)',key:'distributionFirstYear',formatter:v=>Number.isFinite(v)?gbp(v):'—',better:null},
-  {label:'First-year direct funding coverage',key:'distributionCoverage',formatter:v=>Number.isFinite(v)?pct(v):'—',better:null}
+  {label:'First-year direct funding coverage',key:'distributionCoverage',formatter:v=>Number.isFinite(v)?pct(v):'—',better:null},
+  {label:'Annuity income, first year (median)',key:'annuityFirstYear',formatter:v=>Number.isFinite(v)?gbp(v):'—',better:null},
+  {label:'Maturity capital received (median)',key:'annuityMaturityReceived',formatter:v=>Number.isFinite(v)?gbp(v):'—',better:null},
+  {label:'Remaining maturity capital (median)',key:'annuityOutstanding',formatter:v=>Number.isFinite(v)?gbp(v):'—',better:null},
+  {label:'Annualised annuity income at end age (median)',key:'annuityEndIncome',formatter:v=>Number.isFinite(v)?gbp(v):'—',better:null},
+  {label:'Scheduled annuity purchases funded',key:'annuityPurchaseSuccess',formatter:v=>Number.isFinite(v)?pct(v):'—',better:null}
 ];
 
 function comparisonExtremes(values,better){
@@ -85,8 +91,9 @@ function comparisonExtremes(values,better){
 function strategyPortfolioDetail(record){
   const plan=record.plan||{},funds=Array.isArray(plan.funds)?plan.funds:[];
   const cash=Number(plan.basics?.cashStart||0);
-  const core=funds.reduce((sum,f)=>sum+Math.max(0,Number(f.value)||0),0),total=core+cash;
-  const target=Number(plan.basics?.sippTotal)-cash;
+  const initialAnnuities=startingAnnuityCost(plan.annuities||[],Number(plan.basics?.currentAge));
+  const core=funds.reduce((sum,f)=>sum+Math.max(0,Number(f.value)||0),0),total=core+cash+initialAnnuities;
+  const target=Number(plan.basics?.sippTotal)-cash-initialAnnuities;
   const basis=Number.isFinite(target)&&target>0?target:core;
   if(!funds.length)return `<p class="strategy-portfolio-note">Portfolio breakdown unavailable for this saved simulation.</p>`;
   const rows=funds.map(f=>{
@@ -95,14 +102,15 @@ function strategyPortfolioDetail(record){
     const priorities=[plan.basics?.weakPriorityEnabled?'Weak '+salePriority(f.weakSalePriority):'',plan.basics?.strongPriorityEnabled?'Strong '+salePriority(f.strongSalePriority):''].filter(Boolean).join(' · ');
     return `<tr><td>${escapeSimulationText(f.name)}${f.defensiveReserve?' <span class="reserve-marker">Defensive reserve'+(plan.basics?.weakPriorityEnabled?' (priority overrides)':'')+'</span>':''}${distribution?'<small class="assumption-fund-meta">'+escapeSimulationText(distribution)+'</small>':''}${priorities?'<small class="assumption-fund-meta">Sale priority: '+priorities+'</small>':''}</td><td>${percent.toFixed(2)}%</td><td>${gbp(value)}</td></tr>`;
   }).join('');
-  return `<div class="strategy-portfolio-scroll"><table class="strategy-portfolio-table"><thead><tr><th>Holding</th><th>% CORE</th><th>Value</th></tr></thead><tbody><tr><td>Starting SIPP cash<small class="assumption-fund-meta">${total>0?(cash/total*100).toFixed(1):'0.0'}% of SIPP</small></td><td>—</td><td>${gbp(cash)}</td></tr>${rows}</tbody><tfoot><tr><th>Total CORE</th><th>${basis>0?(core/basis*100).toFixed(2):'0.00'}%</th><th>${gbp(core)}</th></tr><tr><th>Total SIPP</th><th>—</th><th>${gbp(total)}</th></tr></tfoot></table></div>`;
+  return `<div class="strategy-portfolio-scroll"><table class="strategy-portfolio-table"><thead><tr><th>Holding</th><th>% CORE</th><th>Value</th></tr></thead><tbody><tr><td>Starting SIPP cash<small class="assumption-fund-meta">${total>0?(cash/total*100).toFixed(1):'0.0'}% of SIPP</small></td><td>—</td><td>${gbp(cash)}</td></tr>${rows}${(plan.annuities||[]).map(a=>'<tr><td>'+escapeSimulationText(a.name)+'<small class="assumption-fund-meta">Annuity · '+gbp(a.annualIncome)+'/yr from age '+a.incomeAge+' · '+(a.type==='lifetime'?'lifetime':gbp(a.maturityCapital)+' at '+Number(annuityMaturityAge(a).toFixed(2)))+'</small></td><td>—</td><td>'+(a.funding==='portfolio'&&annuityMonth(a.purchaseAge,Number(plan.basics?.currentAge))===0?gbp(a.purchaseCost):'—')+'</td></tr>').join('')}</tbody><tfoot><tr><th>Total CORE</th><th>${basis>0?(core/basis*100).toFixed(2):'0.00'}%</th><th>${gbp(core)}</th></tr><tr><th>Total SIPP</th><th>—</th><th>${gbp(total)}</th></tr></tfoot></table></div>`;
 }
 function strategyAllocationDifferences(records){
   const allocations=records.map(record=>{
     const funds=record.plan?.funds||[];
     const cash=Number(record.plan?.basics?.cashStart||0);
-    const total=cash+funds.reduce((sum,f)=>sum+(Number(f.value)||0),0);
-    const result=new Map([['__cash',total>0?cash/total:0]]);
+    const annuities=startingAnnuityCost(record.plan?.annuities||[],Number(record.plan?.basics?.currentAge));
+    const total=cash+annuities+funds.reduce((sum,f)=>sum+(Number(f.value)||0),0);
+    const result=new Map([['__cash',total>0?cash/total:0]]);if(annuities>0)result.set('__annuity',annuities/total);
     funds.forEach(f=>result.set(f.id||f.name,total>0?(Number(f.value)||0)/total:0));
     return result;
   });
@@ -123,7 +131,7 @@ function renderComparison(){
   comparisonBody.innerHTML='';
   comparisonMetrics.forEach(({label,key,formatter,better})=>{
     const values=records.map(record=>metricValue(record,key));
-    if((key==="distributionFirstYear"||key==="distributionCoverage")&&!values.some(Number.isFinite))return;
+    if((key==="distributionFirstYear"||key==="distributionCoverage"||key.startsWith("annuity"))&&!values.some(Number.isFinite))return;
     const extremes=better?comparisonExtremes(values,better):{best:new Set(),worst:new Set()};
     const row=document.createElement('tr');
     row.innerHTML=`<td>${label}</td>${values.map((value,index)=>{
@@ -134,7 +142,7 @@ function renderComparison(){
   });
   const changedHoldings=records.length>1?strategyAllocationDifferences(records):0;
   const comparisonNote=document.getElementById('strategyAllocationDifferenceNote');
-  if(comparisonNote)comparisonNote.textContent=records.length>1?`${changedHoldings} holding allocation${changedHoldings===1?'':'s'} differ across the selected simulations (measured against total SIPP, including cash).`:'';
+  if(comparisonNote)comparisonNote.textContent=records.length>1?`${changedHoldings} holding allocation${changedHoldings===1?'':'s'} differ across the selected simulations (measured against total SIPP, including cash and initial annuity purchases).`:'';
   strategySummaryGrid.innerHTML=records.map((record,index)=>`
     <article class="strategy-summary-card strategy-summary-identity-${index}">
       <strong class="strategy-summary-name">${escapeSimulationText(simulationDisplayName(record))}</strong>

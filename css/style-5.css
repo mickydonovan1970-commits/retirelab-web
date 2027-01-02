@@ -980,3 +980,15 @@ label:has(> input[type="checkbox"]),label:has(> input[type="radio"]){align-items
 #fundTable .fund-allocation-group.cash th{
   background:rgba(100,136,111,.085);color:#a4bfac;
 }
+
+/* Annuity contract builder, separate from saleable CORE assets */
+#annuitySection #annuityOverview{margin-top:8px;}
+#annuitySection #annuityTableWrap{margin-top:12px;}
+#annuitySection .fund-type-chip{white-space:nowrap;background:#342c45;color:#cfb9e8;}
+#annuitySection .annuity-form-error:empty{display:none;}
+#annuitySection .fund-library-card .toolbar{flex-wrap:wrap;}
+#annuitySection .fund-custom-panel .fields+.fields{margin-top:12px;}
+#annuitySection #annuityPreview{font-weight:600;color:#c6b1e1;margin:12px 0;}
+#annuityContractTable td:last-child{min-width:116px;}
+#annuitySection #annuityBuilder{margin-top:14px;}
+#annuityRoadmapEvents{margin:10px 0;}

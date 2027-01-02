@@ -73,6 +73,8 @@ function applyPlanSnapshot(d){
       profile:f.profile||'custom'
     })));
   }
+  // Attach only working copies, never historical snapshot objects.
+  if(typeof rememberUserDefinedFund==='function')fundDefs.forEach(f=>rememberUserDefinedFund(f));
   // Saved holding values are authoritative. Rendering must not resize them.
   renderFunds();
   refreshSippSummary();
@@ -180,6 +182,7 @@ function initialiseProjectSystem(){
       }]
     };
   }
+  if(typeof recoverUserDefinedFunds==='function')recoverUserDefinedFunds(projectStore.projects);
   projectSystemReady=true;
   refreshProjectSelector();
   // Startup UI still contains HTML defaults, so never capture it here.
@@ -228,7 +231,7 @@ exportProjectBtn.addEventListener('click',()=>{
   captureCurrentProject();
   persistProjectStore(false);
   const p=currentProject();if(!p)return;
-  const payload={format:'RetireLab Project',version:1,exportedAt:new Date().toISOString(),project:cloneSimple(p)};
+  const payload={format:'RetireLab Project',version:1,exportedAt:new Date().toISOString(),project:cloneSimple(p),userDefinedFunds:typeof exportUserDefinedFunds==='function'?exportUserDefinedFunds():[]};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
@@ -258,6 +261,8 @@ importProjectFile.addEventListener('change',async()=>{
     imported.lastTab=imported.lastTab||'dashboard';
     imported.createdAt=new Date().toISOString();
     imported.updatedAt=new Date().toISOString();
+    if(typeof importUserDefinedFunds==='function')importUserDefinedFunds(payload.userDefinedFunds);
+    if(typeof recoverUserDefinedFunds==='function')recoverUserDefinedFunds([imported]);
     projectStore.projects.push(imported);
     refreshProjectSelector();
     loadProjectById(imported.id,{capturePrevious:false});

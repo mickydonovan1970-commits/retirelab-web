@@ -1142,10 +1142,88 @@ const FUND_LIBRARY=[
 ];
 const FUND_LIBRARY_REVIEWED='25 September 2026';
 window.FUND_LIBRARY=FUND_LIBRARY;
-const FUND_CATEGORY_ORDER=['Popular','Global Equity','US Equity','UK Equity','Europe','Japan','Emerging Markets','Multi-Asset','Income','Credit & Income Trusts','Covered Call & Premium Income','Absolute Return','Defensive / Flexible','Bonds and Cash'];
+const FUND_CATEGORY_ORDER=['Popular','User Defined','Global Equity','US Equity','UK Equity','Europe','Japan','Emerging Markets','Multi-Asset','Income','Credit & Income Trusts','Covered Call & Premium Income','Absolute Return','Defensive / Flexible','Bonds and Cash'];
 window.FUND_CATEGORY_ORDER=FUND_CATEGORY_ORDER;
 
 function libraryFundById(id){return FUND_LIBRARY.find(f=>f.id===id)||null}
+
+// User-defined assumptions are a reusable library, separate from portfolio holdings.
+// Do not store balances, allocation weights or project-specific sale priorities here.
+const USER_DEFINED_STORAGE_KEY='retirelab-user-defined-funds-v1';
+const CURATED_FUND_IDS=new Set(FUND_LIBRARY.map(f=>f.id));
+const userFundNumber=(value,fallback)=>value!=null&&value!==''&&Number.isFinite(Number(value))?Number(value):fallback;
+const safeUserFundId=id=>typeof id==='string'&&/^user-defined-[a-zA-Z0-9_-]+$/.test(id);
+const userFundText=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function userDefinedId(f){
+ if(!f||CURATED_FUND_IDS.has(f.libraryId))return null;
+ if(safeUserFundId(f.libraryId))return f.libraryId;
+ if(f.profile!=='custom'&&f.category!=='Custom'&&f.category!=='User Defined'&&!/^(?:acc-)?custom-/.test(f.id||''))return null;
+ // Legacy custom holdings already have a stable ID; retain it across projects and history.
+ // For the rare older snapshot without an ID, derive a deterministic name-based fallback.
+ let legacy=f.id||'legacy-'+String(f.name||'Unnamed fund');
+ let hash=2166136261;for(const ch of String(legacy)){hash=Math.imul(hash^ch.charCodeAt(0),16777619)}
+ return 'user-defined-'+String(legacy).replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,100)+'-'+(hash>>>0).toString(36);
+}
+function newUserDefinedId(){return 'user-defined-'+Date.now()+'-'+Math.random().toString(36).slice(2,10)}
+function normaliseUserDefinedFund(f,id,previous={}){
+ if(!safeUserFundId(id)||!f||!String(f.name||previous.name||'').trim())return null;
+ const mode=f.distributionMode??previous.distributionMode;
+ const frequency=f.distributionFrequency??previous.distributionFrequency;
+ const end=f.distributionEndAge===undefined?previous.distributionEndAge:f.distributionEndAge;
+ return {id,name:String(f.name||previous.name).trim(),provider:'User Defined',category:'User Defined',
+  type:'Custom planning assumption',identifier:'User defined',description:'Reusable user-supplied planning assumptions (not a researched fund profile).',popular:false,
+  userDefined:true,ret:userFundNumber(f.ret,userFundNumber(previous.ret,0)),vol:Math.max(0,userFundNumber(f.vol,userFundNumber(previous.vol,0))),
+  corr:Math.max(0,Math.min(.99,userFundNumber(f.corr,userFundNumber(previous.corr,.8)))),
+  distributionMode:mode==='cash'?'cash':'reinvest',distributionYield:Math.max(0,Math.min(100,userFundNumber(f.distributionYield,userFundNumber(previous.distributionYield,0)))),
+  distributionFrequency:['weekly','monthly','quarterly','semiannual','annual'].includes(frequency)?frequency:'quarterly',
+  distributionVariability:Math.max(0,Math.min(100,userFundNumber(f.distributionVariability,userFundNumber(previous.distributionVariability,0)))),
+  distributionEndAge:end==null||end===''?null:Math.max(0,Math.min(120,userFundNumber(end,0)))};
+}
+function exportUserDefinedFunds(){return FUND_LIBRARY.filter(x=>x.userDefined).map(x=>({...x}))}
+let userFundStorageWarning=false;
+function persistUserDefinedFunds(){
+ try{localStorage.setItem(USER_DEFINED_STORAGE_KEY,JSON.stringify(exportUserDefinedFunds()));return true}
+ catch(err){console.error('User-defined fund library save failed',err);if(!userFundStorageWarning){userFundStorageWarning=true;alert('User Defined funds could not be saved to this browser. They remain available for this session; export your project to retain them.')}return false}
+}
+function mergeUserDefinedFund(raw,{overwrite=false,persist=true}={}){
+ const id=raw?.id;if(!safeUserFundId(id)||CURATED_FUND_IDS.has(id))return null;
+ const index=FUND_LIBRARY.findIndex(x=>x.id===id);
+ if(index!==-1&&!overwrite)return FUND_LIBRARY[index];
+ const entry=normaliseUserDefinedFund(raw,id,index===-1?{}:FUND_LIBRARY[index]);if(!entry)return null;
+ if(index===-1)FUND_LIBRARY.push(entry);
+ else if(JSON.stringify(FUND_LIBRARY[index])!==JSON.stringify(entry))FUND_LIBRARY[index]=entry;
+ else return FUND_LIBRARY[index];
+ if(persist)persistUserDefinedFunds();return entry;
+}
+function importUserDefinedFunds(entries){
+ if(!Array.isArray(entries))return;
+ for(const entry of entries)mergeUserDefinedFund(entry,{persist:false});
+ persistUserDefinedFunds();
+}
+function rememberUserDefinedFund(f,{overwrite=false,link=true,persist=true,fields=null}={}){
+ const id=userDefinedId(f);if(!id)return null;
+ const existing=libraryFundById(id);
+ // Edit only the explicit fields, so changes in an older plan cannot accidentally
+ // replace unrelated settings or the distribution profile edited in another plan.
+ const data=fields&&existing?{id,name:existing.name,...Object.fromEntries(fields.map(key=>[key,f[key]]))}:{...f,id};
+ const entry=mergeUserDefinedFund(data,{overwrite,persist});
+ if(entry&&link){f.libraryId=id;f.category='User Defined';f.profile='custom';}
+ return entry;
+}
+function recoverUserDefinedFunds(projects){
+ // Prefer current saved working plans over archived simulations. Historical plans
+ // are read only; their assumptions and reported results remain exactly as saved.
+ const sorted=[...(projects||[])].sort((a,b)=>String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
+ const scan=plan=>{for(const f of Array.isArray(plan?.funds)?plan.funds:[])rememberUserDefinedFund(f,{link:false,persist:false});for(const f of Array.isArray(plan?.accumulation?.funds)?plan.accumulation.funds:[])rememberUserDefinedFund(f,{link:false,persist:false})};
+ sorted.forEach(p=>scan(p.plan));
+ sorted.forEach(p=>(Array.isArray(p.history)?p.history:[]).forEach(record=>scan(record?.plan)));
+ persistUserDefinedFunds();
+}
+try{
+ const stored=JSON.parse(localStorage.getItem(USER_DEFINED_STORAGE_KEY)||'[]');
+ if(Array.isArray(stored))stored.forEach(item=>mergeUserDefinedFund(item,{persist:false}));
+}catch(err){console.error('Unable to read User Defined fund library',err)}
+
 // Rename only the legacy library label on a loaded working plan, not custom names or saved histories.
 function currentLibraryFundName(f){
  if(f.libraryId==='artemis-short-duration-strategic-bond'&&f.name==='Artemis Short-Duration Strategic Bond Fund')return libraryFundById(f.libraryId).name;
@@ -1199,13 +1277,13 @@ function addLibraryFund(id){
     provider:item.provider,
     identifier:item.identifier,
     description:item.description,
-    profile:'library',
-    assumptionOverride:false,
+    profile:item.userDefined?'custom':'library',
+    assumptionOverride:!!item.userDefined,
     ...(item.distributionMode?{
       planningConfidence:item.planningConfidence,coveredCall:!!item.coveredCall,
       distributionMode:item.distributionMode,distributionYield:item.distributionYield,
       distributionFrequency:item.distributionFrequency,distributionVariability:item.distributionVariability,
-      distributionEndAge:null
+      distributionEndAge:item.userDefined?(item.distributionEndAge??null):null
     }:{})
   });
   renderFunds();
@@ -1215,9 +1293,9 @@ function addLibraryFund(id){
 function retireLabLibraryDiagnostic(){
  const found=FUND_LIBRARY.some(f=>f.id==='jupiter-merian-global-equity-absolute-return');
  const categories=FUND_CATEGORY_ORDER.includes('Absolute Return');
- console.info('[RetireLab Fund Library]',{version:'7.2.5b',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
+ console.info('[RetireLab Fund Library]',{version:'7.2.5c',jupiterFound:found,absoluteReturnCategory:categories,fundCount:FUND_LIBRARY.length});
  const tree=document.getElementById('fundLibraryTree');
- if(tree && found && categories){tree.dataset.libraryVersion='7.2.5b';}
+ if(tree && found && categories){tree.dataset.libraryVersion='7.2.5c';}
 }
 retireLabLibraryDiagnostic();
 function renderFundLibrary(){
@@ -1231,16 +1309,16 @@ function renderFundLibrary(){
     if(!items.length)return;
     const details=document.createElement('details');
     details.className='fund-library-category';
-    details.open=q?true:index===0;
+    details.open=q?true:category==='User Defined'||index===0;
     details.innerHTML=`<summary><span>${category}</span><small>${items.length} funds</small></summary><div class="fund-library-grid"></div>`;
     const grid=details.querySelector('.fund-library-grid');
     items.forEach(item=>{
       const added=active.has(item.id);
       const card=document.createElement('article'); card.className='fund-library-card';
-      card.innerHTML=`<div class="fund-library-card-top"><div><span class="fund-provider">${item.provider}</span><h4>${item.name}</h4></div><span class="fund-type-chip">${item.category}</span></div>
-        <p>${item.description}</p>
+      card.innerHTML=`<div class="fund-library-card-top"><div><span class="fund-provider">${userFundText(item.provider)}</span><h4>${userFundText(item.name)}</h4></div><span class="fund-type-chip">${userFundText(item.category)}</span></div>
+        <p>${userFundText(item.description)}</p>
         <div class="fund-library-metrics"><span><b>${item.ret.toFixed(1)}%</b> return</span><span><b>${item.vol.toFixed(1)}%</b> volatility</span><span><b>${item.corr.toFixed(2)}</b> correlation</span>${item.distributionMode==='cash'?`<span><b>${item.distributionYield}%</b> modelled payout</span>`: ''}</div>
-        <div class="fund-library-card-footer"><small>${item.identifier||'Planning profile'}</small><button type="button" class="${added?'ghost':'primary'} small add-library-fund" data-id="${item.id}" ${added?'disabled':''}>${added?'Added':'Add to portfolio'}</button></div>`;
+        <div class="fund-library-card-footer"><small>${userFundText(item.identifier||'Planning profile')}</small><button type="button" class="${added?'ghost':'primary'} small add-library-fund" data-id="${item.id}" ${added?'disabled':''}>${added?'Added':'Add to portfolio'}</button></div>`;
       grid.appendChild(card);
     });
     tree.appendChild(details);
@@ -1260,7 +1338,8 @@ confirmFundBtn.onclick=()=>{
   const ret=Number(newFundReturn.value),vol=Number(newFundVolatility.value),value=Math.max(0,Number(newFundValue.value)||0);
   if(!Number.isFinite(ret)){alert('Please enter an expected nominal return.');return}
   if(!Number.isFinite(vol)||vol<0){alert('Please enter a volatility of 0% or above.');return}
-  fundDefs.push({id:'custom-'+Date.now(),name,value,ret,vol,corr:.80,profile:'custom',assumptionOverride:true});
+  const f={id:'custom-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),libraryId:newUserDefinedId(),name,value,ret,vol,corr:.80,profile:'custom',assumptionOverride:true,category:'User Defined'};
+  rememberUserDefinedFund(f,{overwrite:true});fundDefs.push(f);
   newFundName.value='';newFundReturn.value='7.0';newFundVolatility.value='15.0';newFundValue.value='0';
   fundBuilder.classList.add('hidden');renderFunds();renderFundLibrary();scheduleProjectSave?.();
 };

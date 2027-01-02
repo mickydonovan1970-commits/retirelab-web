@@ -1,3 +1,13 @@
+# Release 7.2.5c — Persistent User Defined funds
+
+- Add a reusable User Defined category to both fund libraries. Creation and explicit edits save profile assumptions locally (including cash/reinvest treatment, yield, payment frequency, variability and stop age). Removing a holding no longer removes the library entry.
+- Custom library profiles are independent of project balances, weights, reserve flags and sale priorities. Re-adding the profile starts with zero allocation and current library assumptions. Saved plans keep their own holdings and assumptions.
+- Recover custom profiles from saved working projects and historical simulation plans without modifying historical snapshots. Working plans take precedence over history on first recovery; an existing saved custom profile is not overwritten by loading or importing another plan. Old holding identities are preserved; stable library IDs are attached to working copies.
+- Retain the existing project storage key, add a separate user-defined fund storage key, and include the library in project JSON exports. Imports merge absent definitions only. No simulation-engine changes. If a custom fund no longer exists in any saved project/history, it must be recreated once.
+- Accumulation and retirement libraries share the same profiles; accumulation continues to use total returns and does not distribute cash. Explicit zero correlations are preserved when loading accumulation holdings.
+
+---
+
 # Release 7.2.5b — Artemis Global Income payout correction
 
 - Artemis Global Income I Inc GBP (GB00B5N99561): the original library ID is retained. New holdings default to cash distributions. Artemis reported 2.62% historic yield at 30 November 2026 and payments on 31 March and 30 September. Editable planning assumptions: 2.6% annualised payout, six-monthly, 20% relative payout variability.

@@ -172,6 +172,7 @@ function renderDistributionSettings(){
        tr.querySelector('.distribution-variability').value=f.distributionVariability;
      }
      updateDisabled();
+     if(typeof rememberUserDefinedFund==='function')rememberUserDefinedFund(f,{overwrite:true,fields:['distributionMode','distributionYield','distributionFrequency','distributionVariability','distributionEndAge']});
      if(changedMode&&typeof renderFundAllocationRows==='function')renderFundAllocationRows();
      if(typeof scheduleProjectSave==='function')scheduleProjectSave();
    };
@@ -197,13 +198,14 @@ function resetFundAssumptionsToLibrary(f){
   f.ret=f.defaultRet;f.vol=f.defaultVol;f.corr=f.defaultCorr;f.assumptionOverride=false;
 }
 function renderAssumptionsTable(){
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const body=document.querySelector('#assumptionsFundTable tbody');
   if(!body)return;
   body.innerHTML='';
   fundDefs.forEach((f,i)=>{
     const tr=document.createElement('tr');
     const canReset=(typeof libraryFundById==='function'&&!!libraryFundById(f.libraryId))||(Number.isFinite(f.defaultRet)&&Number.isFinite(f.defaultVol)&&Number.isFinite(f.defaultCorr));
-    tr.innerHTML=`<td><strong>${f.name}</strong><small class="assumption-fund-meta">${f.category||'Custom fund'}${f.identifier?' · '+f.identifier:''}</small></td>
+    tr.innerHTML=`<td><strong>${esc(f.name)}</strong><small class="assumption-fund-meta">${esc(f.category||'Custom fund')}${f.identifier?' · '+esc(f.identifier):''}</small></td>
       <td><input class="assumption-input assumption-ret" data-i="${i}" type="number" step="0.1" value="${f.ret}"></td>
       <td><input class="assumption-input assumption-vol" data-i="${i}" type="number" min="0" step="0.1" value="${f.vol}"></td>
       <td><input class="assumption-input assumption-corr" data-i="${i}" type="number" min="0" max="0.99" step="0.01" value="${f.corr??0.8}"></td>
@@ -211,17 +213,17 @@ function renderAssumptionsTable(){
       <td>${canReset?`<button type="button" class="ghost small reset-fund-defaults" data-i="${i}" title="Restore current library return, volatility, correlation and payout defaults; keep the chosen payout treatment and stop age">Reset</button>`:'—'}</td>`;
     body.appendChild(tr);
   });
-  const markOverride=i=>{fundDefs[i].assumptionOverride=true};
+  const markOverride=(i,field)=>{fundDefs[i].assumptionOverride=true;if(typeof rememberUserDefinedFund==='function')rememberUserDefinedFund(fundDefs[i],{overwrite:true,fields:[field]})};
   document.querySelectorAll('.assumption-ret').forEach(el=>el.oninput=e=>{
-    const i=+e.target.dataset.i;fundDefs[i].ret=+e.target.value||0;markOverride(i);
+    const i=+e.target.dataset.i;fundDefs[i].ret=+e.target.value||0;markOverride(i,'ret');
     if(typeof updatePortfolioStatsV21==='function')updatePortfolioStatsV21();if(typeof renderActiveFundResearch==='function')renderActiveFundResearch();if(typeof scheduleProjectSave==='function')scheduleProjectSave();
   });
   document.querySelectorAll('.assumption-vol').forEach(el=>el.oninput=e=>{
-    const i=+e.target.dataset.i;fundDefs[i].vol=Math.max(0,Number(e.target.value)||0);markOverride(i);
+    const i=+e.target.dataset.i;fundDefs[i].vol=Math.max(0,Number(e.target.value)||0);markOverride(i,'vol');
     if(typeof updatePortfolioStatsV21==='function')updatePortfolioStatsV21();if(typeof renderActiveFundResearch==='function')renderActiveFundResearch();if(typeof scheduleProjectSave==='function')scheduleProjectSave();
   });
   document.querySelectorAll('.assumption-corr').forEach(el=>el.oninput=e=>{
-    const i=+e.target.dataset.i;fundDefs[i].corr=Math.max(0,Math.min(.99,+e.target.value||0));markOverride(i);
+    const i=+e.target.dataset.i;fundDefs[i].corr=Math.max(0,Math.min(.99,+e.target.value||0));markOverride(i,'corr');
     if(typeof updatePortfolioStatsV21==='function')updatePortfolioStatsV21();if(typeof renderActiveFundResearch==='function')renderActiveFundResearch();if(typeof scheduleProjectSave==='function')scheduleProjectSave();
   });
   document.querySelectorAll('.reset-fund-defaults').forEach(el=>el.onclick=e=>{
@@ -233,8 +235,9 @@ function renderAssumptionsTable(){
   if(typeof renderDistributionSettings==='function')renderDistributionSettings();
 }
 function renderActiveFundResearch(){
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const body=document.getElementById('activeFundResearchBody');if(!body)return;
-  body.innerHTML=fundDefs.map(f=>`<tr><td><strong>${f.name}</strong></td><td>${f.category||'Custom'}</td><td>${(+f.ret).toFixed(1)}%</td><td>${(+f.vol).toFixed(1)}%</td><td>${f.profile==='custom'?'User supplied':f.assumptionOverride?'User override':'Library default'}</td></tr>`).join('');
+  body.innerHTML=fundDefs.map(f=>`<tr><td><strong>${esc(f.name)}</strong></td><td>${esc(f.category||'Custom')}</td><td>${(+f.ret).toFixed(1)}%</td><td>${(+f.vol).toFixed(1)}%</td><td>${f.profile==='custom'?'User supplied':f.assumptionOverride?'User override':'Library default'}</td></tr>`).join('');
 }
 function portfolioPieColours(count){
  const palette=['#4b607d','#4f7058','#755f47','#66516f','#765055','#506c72','#706b4f','#5f5874','#566b5e','#74604e'];
@@ -411,8 +414,11 @@ function bindFunds(){
    const i=+e.target.dataset.i;
    if(fundDefs.length<=1)return;
    if(!confirm(`Remove ${fundDefs[i].name}?`))return;
+   if(typeof rememberUserDefinedFund==='function')rememberUserDefinedFund(fundDefs[i]);
    fundDefs.splice(i,1);
    renderFunds();
+   if(typeof renderFundLibrary==='function')renderFundLibrary();
+   if(typeof scheduleProjectSave==='function')scheduleProjectSave();
  });
 }function updateFundDisplay(refreshInputs=true){
  const actualTotal=totalCore(),core=targetCoreValue();

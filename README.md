@@ -1,4 +1,4 @@
-# RetireLab 7.2.5b
+# RetireLab 7.2.5c
 
 Retirement Decision Laboratory — distribution-aware planning and annual reviews.
 
@@ -6,6 +6,13 @@ Retirement Decision Laboratory — distribution-aware planning and annual review
 Unzip this package and copy its **contents** into the existing retirelab-web repository, replacing matching files. Keep index.html in the root and preserve the css/ and js/ folders. Commit and push with GitHub Desktop. Refresh the deployed site after GitHub Pages finishes.
 
 Existing local projects and simulation histories use the same storage key. Export important projects before upgrading. Confirmed annual reviews are stored with the project, not sent to a service.
+
+## 7.2.5c — Persistent User Defined funds
+- The User Defined category is shared by the Strategy and Accumulation Fund Libraries. A custom fund remains in the library after removal from the portfolio, switching projects or reloading the same browser.
+- Return, volatility, correlation and distribution assumptions are retained. Explicit edits update the corresponding saved defaults for future additions; existing holdings and simulations in other plans are not overwritten. Re-added holdings start at zero allocation, with plan-specific sale priorities and reserve flags set separately.
+- Older custom holdings are recovered from saved projects and simulation snapshots where possible, without changing historical records. If all copies were deleted before upgrading there is nothing to recover.
+- Project exports include user-defined library profiles; imports merge missing profiles without overwriting local definitions. The library is stored locally in the browser, not a cloud service.
+- No changes to market-return, drawdown or distribution calculations.
 
 ## 7.2.5b — Artemis Global Income payout correction
 - Separate I Inc GBP and I Acc GBP profiles, with a 2.6% editable six-monthly payout for I Inc. New I Inc holdings default to cash spending and appear under Distributing.
